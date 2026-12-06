@@ -1,11 +1,11 @@
-Could you tell a generated street from a photograph? This open source project asks that question at eye level, where a curb, a doorway, or a shadow can give the scene away.
+Could you tell a generated street from a photograph? This project asks that question at eye level. A curb shadow, the rhythm of a row of windows, or a reflection in the glass can change your answer.
 
-The aim is to build a generator for one city style. A seed lets a contributor return to the same street, change one detail, and see exactly what the change did.
+The first generator builds a block of Philadelphia rowhouses. A seed sets the building widths, heights and materials. Keeping the seed and camera fixed lets a contributor change one detail and compare the same view again.
 
-The test pairs the generator with real street photography. Both kinds of image need the same presentation, so a viewer has to judge the street itself. A filename or a different image size could give away the answer.
+The study shows ten images, one at a time. Five are generated, and five are Philadelphia photographs by Carol Highsmith from the Library of Congress. Both classes are served at the same dimensions, with the same encoding and no identifying image metadata.
 
-The goal is for blind testers to identify the generated views no better than chance. The first milestone is a working generator, a public test page, and a published starting score.
+The goal is for people to identify generated views no better than chance for one city style. The study counts correct guesses across completed sessions and reports separate counts for photographs and renders. That breakdown helps reveal a preference for one answer.
 
-The project is at the starting line. Its repository has a project outline and a license. The first street style, the reference photos, and the first measured score are still work ahead.
+A development branch contains the generator, the source photographs, and a working local test page. The first milestone still needs a public deployment and a starting score from genuine human sessions. Automated checks use a separate database.
 
-Artists can propose details that define a street. Developers can build repeatable scenes. Reviewers can inspect fixed seeds and check the test for clues. On the project page, open the work queue, discuss an idea, or pick up one that is ready to build.
+Artists can compare materials and window details in matched frames. Developers can reproduce the corpus and try the ten trials locally. On the project page, open the work queue to discuss an idea, build a ready one, or verify a contribution against its evidence.
