@@ -21,6 +21,7 @@ class Material:
 class Block:
     def __init__(self):
         self.boxes = []
+        self.frontages = {}
 
     def box(self, mat, x, y, z, dx, dy, dz):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -71,6 +72,7 @@ def build(seed, narrow):
         def detail(mat, depth, y, z, thickness, span, tall, side=side, wall=wall):
             block.box(mat, side * (wall - depth), y, z, thickness, span, tall)
 
+        first_house = len(block.boxes)
         start = -18
         while start < 119:
             width = rng.uniform(4.25, 5.6)
@@ -113,6 +115,7 @@ def build(seed, narrow):
                     detail(stone, 0.06, y, z + 1.60, 0.12, 1.14, 0.105)
             detail(iron, 0.08, start + 0.12, 0.14, 0.11, 0.11, height - 0.4)
             start += width
+        block.frontages[side] = block.boxes[first_house:]
     # A cross street closes the distant view.
     for j in range(-5, 6):
         block.box(rng.choice(bricks), j * 5, 128, 0, 5, 7, rng.uniform(6, 10))
@@ -194,13 +197,84 @@ def shade(mat, points, axis, sign, half):
     )
 
 
-def render(seed, narrow, output, heading):
+def sky_color(vertical_direction):
+    elevation = np.clip(vertical_direction, 0, 0.5) * 2
+    return np.array((221, 225, 223)) + elevation[..., None] * np.array((-66, -34, -9))
+
+
+class FacadeReflections:
+    """Low-resolution orthographic elevations for the glass reflection pass."""
+
+    density = 32  # texels per metre
+
+    def __init__(self, block, wall):
+        self.wall = wall
+        self.elevations = {}
+        for side, boxes in block.frontages.items():
+            start = min(low[1] for low, _, _ in boxes)
+            end = max(high[1] for _, high, _ in boxes)
+            top = max(high[2] for _, high, _ in boxes)
+            image = np.full(
+                (
+                    math.ceil(top * self.density) + 1,
+                    math.ceil((end - start) * self.density) + 1,
+                    3,
+                ),
+                -1,
+                dtype=np.float32,
+            )
+
+            # Paint the wall first, then successively closer sash, pane and sill faces.
+            def distance(box):
+                low, high, _ = box
+                return min(abs(low[0]), abs(high[0]))
+
+            for low, high, mat in sorted(boxes, key=distance, reverse=True):
+                x0, x1 = np.rint(
+                    (np.array((low[1], high[1])) - start) * self.density
+                ).astype(int)
+                y0, y1 = np.rint(np.array((low[2], high[2])) * self.density).astype(int)
+                daylight = 0.76 + 0.53 * max(0, -side * 0.68)
+                image[y0:y1, x0:x1] = np.array(mat.color) * daylight
+            self.elevations[side] = (start, image)
+
+    def color(self, points, eye, side):
+        incident = points - eye
+        length = np.linalg.norm(incident, axis=1)
+        cos_angle = abs(incident[:, 0]) / length
+        # Reflection flips X while preserving the Y/Z components on a vertical pane.
+        distance = (side * self.wall - points[:, 0]) / -incident[:, 0]
+        reflected_y = points[:, 1] + distance * incident[:, 1]
+        reflected_z = points[:, 2] + distance * incident[:, 2]
+        start, image = self.elevations[side]
+        x = np.floor((reflected_y - start) * self.density).astype(int)
+        y = np.floor(reflected_z * self.density).astype(int)
+        sample = image[
+            np.clip(y, 0, image.shape[0] - 1), np.clip(x, 0, image.shape[1] - 1)
+        ]
+        on_wall = (
+            (x >= 0)
+            & (x < image.shape[1])
+            & (y >= 0)
+            & (y < image.shape[0])
+            & (sample[:, 0] >= 0)
+        )
+        sky = (sky_color(incident[:, 2] / length) / 255) ** 2.2
+        light = np.where(on_wall[:, None], sample, sky)
+        light[(~on_wall) & (incident[:, 2] < 0)] = (0.12, 0.115, 0.105)
+        reflectance = (0.04 + 0.96 * (1 - cos_angle) ** 5)[:, None]
+        radiance = reflectance * light + (1 - reflectance) * np.array(
+            (0.028, 0.033, 0.035)
+        )
+        return np.uint8(np.clip(radiance, 0, 1) ** (1 / 2.2) * 255)
+
+
+def render(seed, narrow, output, heading, *, glazing=False):
     half, block = build(seed, narrow)
     camera = Camera(half, heading)
-    elevation = np.clip(camera.rays[:, :, 2], 0, 0.5) * 2
-    sky = np.array((221, 225, 223)) + elevation[:, :, None] * np.array((-66, -34, -9))
-    frame = sky.astype(np.uint8)
-    depth = np.full(elevation.shape, np.inf)
+    reflections = FacadeReflections(block, half + 2.35) if glazing else None
+    frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
+    depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
     for low, high, mat in block.boxes:
         rect = camera.bounds(low, high)
@@ -225,7 +299,10 @@ def render(seed, narrow, output, heading):
                 # The hit lies exactly on this face. A tiny negative Z at the road
                 # would floor into the grain cell below the ground plane.
                 points[:, axis] = plane
-                frame[rect][visible] = shade(mat, points, axis, sign, half)
+                if reflections is not None and axis == 0 and mat.name == "Window glass":
+                    frame[rect][visible] = reflections.color(points, camera.eye, sign)
+                else:
+                    frame[rect][visible] = shade(mat, points, axis, sign, half)
                 depth[rect][visible] = t[visible]
     output.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(frame).resize((960, 540), Image.Resampling.LANCZOS).save(
@@ -243,7 +320,12 @@ if __name__ == "__main__":
         type=float,
         help="View angle in degrees from the street axis toward the opposite sidewalk",
     )
+    parser.add_argument(
+        "--glazing",
+        action="store_true",
+        help="Reflect the opposing row and sky in street-facing panes",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
-    render(args.seed, args.narrow, args.output, args.heading)
+    render(args.seed, args.narrow, args.output, args.heading, glazing=args.glazing)
