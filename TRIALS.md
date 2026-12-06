@@ -23,3 +23,18 @@ python -m unittest discover -s tests -v
 ```
 
 The combined check renders a new corpus, decodes the ten images served to a temporary session, checks their metadata and response headers, and verifies that an always-photograph response scores exactly five of ten. Its temporary database is discarded on exit.
+
+## Host a frozen corpus
+
+Build from the integrated revision to bake the generated and photographic stimuli into the image. Store the image digest and the corpus version from `/results` with the study report.
+
+```sh
+docker build -t street-study .
+docker volume create street-study-results
+docker run --name street-study --mount source=street-study-results,target=/data \
+  -p 127.0.0.1:8080:8080 street-study
+```
+
+Route the public HTTPS endpoint to that loopback port. The default secure cookie needs HTTPS. For a local HTTP rehearsal, use a different volume and append `--port 8080` after the image name to replace the default secure-cookie argument. Keep that volume separate from the human study. A mounted volume preserves completed answers when the application container is replaced.
+
+Before opening enrollment, record the deployed revision, corpus version, start time, planned collection window and inclusion rule. Count only completed ten-trial human sessions in the study database. Preserve the returned score and both denominators with the collection date. Describe recruitment and any known repeat participation. When the study has no completed sessions, leave the starting score pending.
