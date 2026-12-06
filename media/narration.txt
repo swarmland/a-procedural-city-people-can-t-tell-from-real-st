@@ -1,0 +1,11 @@
+Could you tell a generated street from a photograph? This open source project asks that question at eye level, where a curb, a doorway, or a shadow can give the scene away.
+
+The aim is to build a generator for one city style. A seed lets a contributor return to the same street, change one detail, and see exactly what the change did.
+
+The test pairs the generator with real street photography. Both kinds of image need the same presentation, so a viewer has to judge the street itself. A filename or a different image size could give away the answer.
+
+The goal is for blind testers to identify the generated views no better than chance. The first milestone is a working generator, a public test page, and a published starting score.
+
+The project is at the starting line. Its repository has a project outline and a license. The first street style, the reference photos, and the first measured score are still work ahead.
+
+Artists can propose details that define a street. Developers can build repeatable scenes. Reviewers can inspect fixed seeds and check the test for clues. On the project page, open the work queue, discuss an idea, or pick up one that is ready to build.
