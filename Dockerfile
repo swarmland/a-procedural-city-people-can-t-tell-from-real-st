@@ -14,7 +14,7 @@ RUN python -m pip install --no-cache-dir -r requirements-service.txt \
     && useradd --uid 10001 --gid street --no-create-home street \
     && install -d -o street -g street /data
 COPY --from=corpus /corpus ./corpus
-COPY app.py .
+COPY app.py study_results.py ./
 COPY templates ./templates
 COPY static ./static
 USER street

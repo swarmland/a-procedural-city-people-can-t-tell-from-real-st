@@ -6,6 +6,7 @@ import zlib
 from pathlib import Path
 
 from app import create_app
+from study_results import export
 
 
 def fixture(value):
@@ -94,3 +95,27 @@ class TrialServiceTest(unittest.TestCase):
             self.assertEqual(
                 db.execute("SELECT count(DISTINCT asset) FROM trials").fetchone()[0], 10
             )
+
+    def test_version_export_after_corpus_change(self):
+        def finish(client, choice):
+            state = client.post("/start", json={"participate": True}).json
+            for _ in range(10):
+                state = client.post(
+                    "/answer", json={"token": state["token"], "choice": choice}
+                ).json
+            return client.get("/results").json
+
+        first = finish(self.client, "photo")
+        (self.root / "photo" / "0.png").write_bytes(fixture(42))
+        second_client = create_app(self.root, self.db).test_client()
+        second_version = second_client.get("/results").json["version"]
+        self.assertNotEqual(first["version"], second_version)
+        second_client.post("/start", json={"participate": True})
+        with self.assertRaisesRegex(ValueError, "No completed sessions"):
+            export(self.db, second_version, "QA")
+        second = finish(second_client, "generated")
+        for result in (first, second):
+            report = export(self.db, result["version"], "QA protocol rehearsal")
+            self.assertEqual(report.pop("collection_context"), "QA protocol rehearsal")
+            self.assertTrue(report.pop("exported_at"))
+            self.assertEqual(report, result)
