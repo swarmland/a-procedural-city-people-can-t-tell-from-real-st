@@ -38,3 +38,14 @@ docker run --name street-study --mount source=street-study-results,target=/data 
 Route the public HTTPS endpoint to that loopback port. The default secure cookie needs HTTPS. For a local HTTP rehearsal, use a different volume and append `--port 8080` after the image name to replace the default secure-cookie argument. Keep that volume separate from the human study. A mounted volume preserves completed answers when the application container is replaced.
 
 Before opening enrollment, record the deployed revision, corpus version, start time, planned collection window and inclusion rule. Count only completed ten-trial human sessions in the study database. Preserve the returned score and both denominators with the collection date. Describe recruitment, prior exposure to labeled study images, and any known repeat participation. Define how those exposures are handled before enrollment. When the study has no completed sessions, leave the starting score pending.
+
+## Preserve the starting score
+
+Copy the corpus version from the study's results when enrollment opens. After collection closes, export from the human study database using that version. The command opens SQLite read-only and writes aggregate JSON to standard output.
+
+```sh
+python study_results.py --database /path/to/results.sqlite --version "$STUDY_VERSION" \
+  --context "$RECRUITMENT_AND_COLLECTION_DATES" > starting-score.json
+```
+
+The report includes the overall and per-class counts, the number of completed sessions, the collection context and export time. Partial sessions are excluded. An unknown or empty cohort exits with an error. Keep QA exports with their QA evidence.
