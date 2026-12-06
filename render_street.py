@@ -222,6 +222,9 @@ def render(seed, narrow, output, heading):
                 visible &= (coord >= low[other]) & (coord <= high[other])
             if visible.any():
                 points = camera.eye + t[visible, None] * rays[visible]
+                # The hit lies exactly on this face. A tiny negative Z at the road
+                # would floor into the grain cell below the ground plane.
+                points[:, axis] = plane
                 frame[rect][visible] = shade(mat, points, axis, sign, half)
                 depth[rect][visible] = t[visible]
     output.parent.mkdir(parents=True, exist_ok=True)
