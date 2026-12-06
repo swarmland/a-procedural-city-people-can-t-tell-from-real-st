@@ -48,6 +48,8 @@ class TrialServiceTest(unittest.TestCase):
         deck = response.json
         first = deck["token"]
         self.assertEqual(client.post("/start", json={"participate": True}).json, deck)
+        empty = {label: {"trials": 0, "correct": 0} for label in ("photo", "generated")}
+        self.assertEqual(client.get("/results").json["by_class"], empty)
         expected_headers = None
         for i in range(10):
             self.assertEqual(set(deck), {"stage", "number", "total", "token", "image"})
@@ -73,6 +75,15 @@ class TrialServiceTest(unittest.TestCase):
                 409,
             )
             self.assertEqual(client.get("/results").json["sessions"], int(i == 9))
+            if i < 9:
+                self.assertEqual(client.get("/results").json["by_class"], empty)
+        self.assertEqual(
+            client.get("/results").json["by_class"],
+            {
+                "photo": {"correct": 5, "trials": 5},
+                "generated": {"correct": 0, "trials": 5},
+            },
+        )
         self.assertEqual(deck, {"stage": "done", "correct": 5, "total": 10})
         self.assertEqual(client.get("/image/" + first).status_code, 404)
         restarted = create_app(self.root, self.db).test_client()
