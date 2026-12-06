@@ -1,2 +1,17 @@
 # a-procedural-city-people-can-t-tell-from-real-st
 A procedural city people can't tell from real streets: An open-source procedural city generator tested blind against real street photos until people can't spot the fake.
+
+## Render a Philadelphia rowhouse block
+
+The first scene is an original procedural model of an attached rowhouse street. Each seed sets the widths, heights, masonry and door colors along the block. The camera stands 1.65 metres above the sidewalk. A CPU renderer writes a 960 × 540 RGB PNG.
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+python render_street.py --seed 17 --output block.png
+python render_street.py --seed 17 --narrow --output narrow.png
+python -m unittest discover -s tests
+```
+
+The [example frames](examples/) include seeds 17 and 29 and the narrow variant of seed 17. They show a starting geometry baseline. Windows, pavement and distant buildings are simplified. Human blind-test scores are still to come.
