@@ -20,6 +20,13 @@ async function show(state) {
   byId('aggregate').textContent = result.sessions
     ? result.correct + ' correct guesses in ' + result.trials + ' trials (' + (100*result.accuracy).toFixed(1) + '%), across ' + result.sessions + ' completed sessions.'
     : 'Awaiting the first completed session.';
+  const breakdown = byId('breakdown');
+  breakdown.hidden = state.stage !== 'done' || !result.sessions;
+  if (!breakdown.hidden) {
+    const {photo, generated} = result.by_class;
+    breakdown.textContent = 'Photographs identified correctly: ' + photo.correct + ' of ' + photo.trials
+      + '. Generated views identified correctly: ' + generated.correct + ' of ' + generated.trials + '.';
+  }
 }
 async function update(action) {
   buttons.forEach(button => button.disabled = true);

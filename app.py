@@ -241,23 +241,35 @@ def create_app(directory, database, *, secure_cookie=False):
 
     @app.get("/results")
     def results():
-        counts = (
-            connection()
-            .execute(
-                """
-            SELECT COUNT(DISTINCT s.id), COUNT(*), COALESCE(SUM(t.answer=substr(t.asset,1,instr(t.asset,'/')-1)),0)
-            FROM sessions s JOIN trials t ON s.id=t.session WHERE s.completed=1 AND s.version=?
+        rows = connection().execute(
+            """
+            SELECT substr(t.asset, 1, instr(t.asset, '/') - 1) AS label,
+                   COUNT(DISTINCT s.id) AS sessions, COUNT(*) AS trials,
+                   SUM(t.answer = substr(t.asset, 1, instr(t.asset, '/') - 1)) AS correct
+            FROM sessions AS s JOIN trials AS t ON s.id = t.session
+            WHERE s.completed = 1 AND s.version = ?
+            GROUP BY label
         """,
-                (version,),
-            )
-            .fetchone()
+            (version,),
         )
+        by_class = {label: {"trials": 0, "correct": 0} for label in CLASSES}
+        sessions = 0
+        for row in rows:
+            # Every completed session contains five trials of each class.
+            sessions = row["sessions"]
+            by_class[row["label"]] = {
+                "trials": row["trials"],
+                "correct": row["correct"],
+            }
+        trials = sum(group["trials"] for group in by_class.values())
+        correct = sum(group["correct"] for group in by_class.values())
         return jsonify(
             version=version,
-            sessions=counts[0],
-            trials=counts[1],
-            correct=counts[2],
-            accuracy=counts[2] / counts[1] if counts[1] else None,
+            sessions=sessions,
+            trials=trials,
+            correct=correct,
+            accuracy=correct / trials if trials else None,
+            by_class=by_class,
         )
 
     return app
