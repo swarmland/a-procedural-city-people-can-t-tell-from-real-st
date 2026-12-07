@@ -14,9 +14,16 @@ async function show(state) {
     byId('progress').textContent = 'Trial ' + state.number + ' of ' + state.total;
     byId('street').src = state.image;
     await byId('street').decode();
+    if (byId('results')) byId('results').hidden = true;
+    return;
   }
-  if (state.stage === 'done') byId('score').textContent = 'You identified ' + state.correct + ' of ' + state.total + ' street views correctly.';
+  if (state.stage === 'done') {
+    byId('score').textContent = 'You identified ' + state.correct + ' of ' + state.total + ' street views correctly.';
+    byId('done').querySelector('h1').focus();
+  }
+  if (!byId('results')) return;
   const result = await api('/results');
+  byId('results').hidden = false;
   byId('aggregate').textContent = result.sessions
     ? result.correct + ' correct guesses in ' + result.trials + ' trials (' + (100*result.accuracy).toFixed(1) + '%), across ' + result.sessions + ' completed sessions.'
     : 'Awaiting the first completed session.';
