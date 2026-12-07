@@ -255,6 +255,7 @@ class Block:
         self.railings = None
         self.shrubs = None
         self.curb_ramps = []
+        self.curb_boxes = {}
         self.door_numbers = None
         self.stoop_steps = set()
         self.window_box_leaves = []
@@ -266,6 +267,10 @@ class Block:
         high = np.array((x + dx / 2, y + dy / 2, z + dz))
         boxes = self.shadow_envelopes if shadow_only else self.boxes
         boxes.append((low, high, mat))
+
+    def curb(self, stone, side, half, y, span):
+        self.curb_boxes[len(self.boxes)] = -side
+        self.box(stone, side * (half + 0.065), y, 0, 0.13, span, 0.155)
 
 
 def masonry_front(detail, brick, start, width, height, floors, door_bay):
@@ -635,7 +640,6 @@ def build_cross_street(
     far_span = SECOND_BLOCK_END - CROSS_STREET_FAR
     for side in (-1, 1):
         walk_x = side * (half + walk / 2)
-        curb_x = side * (half + 0.065)
         for y, span, road_y, direction in (
             (near_walk_end + near_span / 2, near_span, CROSS_STREET_NEAR, -1),
             (CROSS_STREET_FAR + far_span / 2, far_span, CROSS_STREET_FAR, 1),
@@ -664,7 +668,7 @@ def build_cross_street(
                 )
             else:
                 block.box(concrete, walk_x, y, 0, walk, span, 0.14)
-            block.box(stone, curb_x, y, 0, 0.13, span, 0.155)
+            block.curb(stone, side, half, y, span)
         block.box(
             concrete, side * (wall + 10), CROSS_STREET_FAR + walk / 2, 0, 20, walk, 0.14
         )
@@ -837,7 +841,7 @@ def build(
                 block.box(
                     concrete, side * (half + walk / 2), 2 * j, 0, walk, 1.985, 0.14
                 )
-            block.box(stone, side * (half + 0.065), 2 * j, 0, 0.13, 1.99, 0.155)
+            block.curb(stone, side, half, 2 * j, 1.99)
 
         first_house = len(block.boxes)
         start = -18
@@ -1333,6 +1337,19 @@ def weather_stoop(shaded, points, low, high, axis, footprint):
         streak = np.maximum(0, np.sin(19 * y + 9 * high[2] + 0.4 * edge_x))
         recess -= 0.14 * streak**3 * np.clip(distance / 0.13, 0, 1)
     tone = 1 + nose * worn + (1 - nose) * recess
+    return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
+
+
+def weather_curb(shaded, points, footprint):
+    """Add stone variation and a dark band close to the pavement."""
+    x, y, z = points.T
+    span = footprint[:, 1]
+    broad = np.sin(1.7 * y + 1.2 * x) * np.sinc(1.7 * span / math.tau)
+    fine = np.sin(8.2 * y + 4.4 * x) * np.sinc(8.2 * span / math.tau)
+    at_base = np.clip(1 - z / 0.095, 0, 1)
+    band = at_base**2 * (3 - 2 * at_base)
+    band *= np.clip(1 - footprint[:, 2] / 0.22, 0, 1)
+    tone = 0.985 + 0.051 * broad + 0.021 * fine - (0.19 + 0.038 * broad) * band
     return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
 
 
@@ -2668,6 +2685,7 @@ def render(
     soft_roof_shadows=False,
     varied_stoops=False,
     stoop_weathering=False,
+    curb_weathering=False,
     street_utilities=False,
     street_lamps=False,
     masonry_weathering=False,
@@ -2831,6 +2849,7 @@ def render(
     depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
     for box_index, (low, high, mat) in enumerate(block.boxes):
+        curb_normal = block.curb_boxes.get(box_index) if curb_weathering else None
         rect = camera.bounds(low, high)
         if rect is None:
             continue
@@ -2963,6 +2982,13 @@ def render(
                         shaded = weather_stoop(
                             shaded, points, low, high, axis, footprint
                         )
+                    if curb_normal is not None and (
+                        (axis == 2 and sign == 1) or (axis == 0 and sign == curb_normal)
+                    ):
+                        footprint = camera.pixel_footprint(
+                            rays[visible], t[visible], axis
+                        )
+                        shaded = weather_curb(shaded, points, footprint)
                     if (
                         sidewalk is not None
                         and mat.name == "Sidewalk slabs"
@@ -3061,6 +3087,11 @@ if __name__ == "__main__":
         "--stoop-weathering",
         action="store_true",
         help="Add lighter stone nosings and darker weathered risers",
+    )
+    parser.add_argument(
+        "--curb-weathering",
+        action="store_true",
+        help="Weather limestone curb tops and road-facing sides",
     )
     parser.add_argument(
         "--street-utilities",
@@ -3335,6 +3366,7 @@ if __name__ == "__main__":
         soft_roof_shadows=args.soft_roof_shadows,
         varied_stoops=args.varied_stoops,
         stoop_weathering=args.stoop_weathering,
+        curb_weathering=args.curb_weathering,
         street_utilities=args.street_utilities,
         street_lamps=args.street_lamps,
         masonry_weathering=args.masonry_weathering,
