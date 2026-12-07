@@ -155,6 +155,7 @@ class Block:
         self.shrubs = None
         self.curb_ramps = []
         self.door_numbers = None
+        self.stoop_steps = set()
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -557,6 +558,7 @@ def build(
     narrow,
     *,
     varied_stoops=False,
+    stoop_weathering=False,
     recessed_windows=False,
     front_gardens=False,
     sidewalk_slabs=False,
@@ -763,6 +765,8 @@ def build(
                             )
                         for step in range(steps):
                             depth = (steps - step) * tread
+                            if stoop_weathering:
+                                block.stoop_steps.add(len(block.boxes))
                             detail(
                                 stone,
                                 depth / 2,
@@ -1048,6 +1052,30 @@ class DirectionalClouds:
             np.array((239, 241, 242)) - background[above_horizon]
         )
         return background
+
+
+def weather_stoop(shaded, points, low, high, axis, footprint):
+    """Blend a worn nose and sheltered stone in local step coordinates."""
+    outward = 1 if low[0] < 0 else -1
+    edge_x = high[0] if outward > 0 else low[0]
+    x, y, z = points.T
+    if axis == 2:
+        distance = outward * (edge_x - x)
+        radius = 0.5 * footprint[:, 0]
+    else:
+        distance = high[2] - z
+        radius = 0.5 * footprint[:, 2]
+    start = np.maximum(0, distance - radius)
+    end = np.maximum(start + 1e-8, distance + radius)
+    nose = np.maximum(0, np.minimum(end, 0.049) - start) / (end - start)
+    across = (2 * y - low[1] - high[1]) / (high[1] - low[1])
+    worn = 0.12 * np.maximum(0, 1 - (across / 0.83) ** 2)
+    recess = -0.045 * np.abs(across)
+    if axis == 0:
+        streak = np.maximum(0, np.sin(19 * y + 9 * high[2] + 0.4 * edge_x))
+        recess -= 0.14 * streak**3 * np.clip(distance / 0.13, 0, 1)
+    tone = 1 + nose * worn + (1 - nose) * recess
+    return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
 
 
 class SidewalkSlabs:
@@ -2075,6 +2103,7 @@ def render(
     roof_shadows=False,
     soft_roof_shadows=False,
     varied_stoops=False,
+    stoop_weathering=False,
     street_utilities=False,
     street_lamps=False,
     masonry_weathering=False,
@@ -2120,6 +2149,7 @@ def render(
         seed,
         narrow,
         varied_stoops=varied_stoops,
+        stoop_weathering=stoop_weathering,
         recessed_windows=recessed_windows,
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
@@ -2208,7 +2238,7 @@ def render(
     frame = sky.astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
-    for low, high, mat in block.boxes:
+    for box_index, (low, high, mat) in enumerate(block.boxes):
         rect = camera.bounds(low, high)
         if rect is None:
             continue
@@ -2279,6 +2309,16 @@ def render(
                         )
                     if weathering is not None and mat.brick and axis < 2:
                         shaded = weathering.color(shaded, points, axis)
+                    if box_index in block.stoop_steps and (
+                        (axis == 2 and sign == 1)
+                        or (axis == 0 and sign == (1 if low[0] < 0 else -1))
+                    ):
+                        footprint = camera.pixel_footprint(
+                            rays[visible], t[visible], axis
+                        )
+                        shaded = weather_stoop(
+                            shaded, points, low, high, axis, footprint
+                        )
                     if (
                         sidewalk is not None
                         and mat.name == "Sidewalk slabs"
@@ -2367,6 +2407,11 @@ if __name__ == "__main__":
         "--varied-stoops",
         action="store_true",
         help="Vary rowhouse entrance bays and stoop treads from the block seed",
+    )
+    parser.add_argument(
+        "--stoop-weathering",
+        action="store_true",
+        help="Add lighter stone nosings and darker weathered risers",
     )
     parser.add_argument(
         "--street-utilities",
@@ -2594,6 +2639,7 @@ if __name__ == "__main__":
         roof_shadows=args.roof_shadows,
         soft_roof_shadows=args.soft_roof_shadows,
         varied_stoops=args.varied_stoops,
+        stoop_weathering=args.stoop_weathering,
         street_utilities=args.street_utilities,
         street_lamps=args.street_lamps,
         masonry_weathering=args.masonry_weathering,

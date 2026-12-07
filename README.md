@@ -407,3 +407,12 @@ Pass `--car-glazing` for soft sky reflections in the parked cars' windshield and
 python render_street.py --seed 653 --camera-along 5.73 --heading 22 --camera-height 1.49 --camera-pitch -8 --horizontal-fov 62 --sun-azimuth 155 --sun-altitude 38 --detailed-street --bumper-details --car-glazing --output car-glazing.png
 python render_street.py --seed 673 --narrow --camera-sidewalk right --camera-along 3 --heading 22 --camera-height 1.49 --camera-pitch -8 --horizontal-fov 62 --sun-azimuth 205 --sun-altitude 38 --detailed-street --bumper-details --car-glazing --output narrow-car-glazing.png
 ```
+
+## Weather stoop treads and risers
+
+Pass `--stoop-weathering` for pale wear along the step noses and darker marks on the risers. The [matched stoop crops](examples/stoop-weathering.jpg) show the treatment on the right.
+
+```bash
+python render_street.py --seed 751 --camera-sidewalk right --camera-along 9.8 --heading -31 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 66 --sun-azimuth 255 --sun-altitude 43 --front-gardens --garden-shrubs --garden-fences --stoop-railings --door-details --entry-lanterns --glazing --roof-shadows --sidewalk-slabs --stoop-weathering --output stoop-weathering.png
+python render_street.py --seed 757 --narrow --varied-stoops --camera-along 11.9 --heading -12 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 64 --sun-azimuth 65 --sun-altitude 42 --front-gardens --garden-shrubs --garden-fences --stoop-railings --door-details --entry-lanterns --glazing --roof-shadows --sidewalk-slabs --stoop-weathering --output narrow-stoop-weathering.png
+```
