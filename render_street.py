@@ -216,7 +216,25 @@ def recessed_sash(detail, wood, pane, y, z):
     detail(wood, depth, y, z + 0.77, thickness, WINDOW_SPAN - 2 * rail, 0.05)
 
 
-def front_garden(detail, start, width, setback, doorway, stair_width, *, plant=None):
+def garden_fence(detail, depth, center, span, cap_top):
+    """Place open ironwork along the centerline of a stone wall cap."""
+    if span < 0.32:
+        return
+    iron = Material("Garden fence iron", (0.041, 0.046, 0.043), 8)
+    length = span - 0.12
+    intervals = max(2, math.ceil(length / 0.16))
+    for index in range(intervals + 1):
+        y = center + length * (index / intervals - 0.5)
+        end = index in (0, intervals)
+        thickness, height = (0.037, 0.49) if end else (0.019, 0.455)
+        detail(iron, depth, y, cap_top, thickness, thickness, height)
+    for height in (0.095, 0.410):
+        detail(iron, depth, center, cap_top + height, 0.024, length, 0.021)
+
+
+def front_garden(
+    detail, start, width, setback, doorway, stair_width, *, plant=None, fence=False
+):
     path = Material("Garden path", (0.42, 0.38, 0.32), 9)
     soil = Material("Garden soil", (0.14, 0.106, 0.068), 14)
     planting = Material("Garden groundcover", (0.135, 0.188, 0.081), 13)
@@ -247,6 +265,8 @@ def front_garden(detail, start, width, setback, doorway, stair_width, *, plant=N
             plant(setback - 0.22, left, right, soil_top + cover_depth)
         detail(wall, setback - 0.11, center, 0, 0.22, span, 0.31)
         detail(cap, setback - 0.11, center, 0.31, 0.22, span, 0.055)
+        if fence:
+            garden_fence(detail, setback - 0.11, center, span, 0.365)
 
 
 def door_millwork(detail, paint, center, divided, latch_side, brass):
@@ -546,6 +566,7 @@ def build(
     stoop_railings=False,
     open_cross_street=False,
     garden_shrubs=False,
+    garden_fences=False,
     curb_ramps=False,
     door_numbers=False,
 ):
@@ -596,7 +617,7 @@ def build(
     walk = 2.35
     walk_edge = half + walk
     garden_groups = {}
-    if front_gardens or garden_shrubs:
+    if front_gardens or garden_shrubs or garden_fences:
         layout_rng = random.Random(f"front-gardens:{seed}")
         garden_side = layout_rng.choice((-1, 1))
         first_garden = layout_rng.randint(2, 4)
@@ -665,6 +686,7 @@ def build(
                     doorway,
                     stair_width,
                     plant=plant if block.shrubs is not None else None,
+                    fence=garden_fences,
                 )
             block.box(
                 brick,
@@ -2077,6 +2099,7 @@ def render(
     window_shades=False,
     open_cross_street=False,
     garden_shrubs=False,
+    garden_fences=False,
     marked_crosswalks=False,
     street_signs=False,
     curb_ramps=False,
@@ -2109,6 +2132,7 @@ def render(
         or curb_drains
         or second_block_trees,
         garden_shrubs=garden_shrubs,
+        garden_fences=garden_fences,
         curb_ramps=curb_ramps,
         door_numbers=door_numbers,
     )
@@ -2482,6 +2506,11 @@ if __name__ == "__main__":
         help="Grow low shrubs inside front garden beds",
     )
     parser.add_argument(
+        "--garden-fences",
+        action="store_true",
+        help="Add open iron fences along front garden walls",
+    )
+    parser.add_argument(
         "--marked-crosswalks",
         action="store_true",
         help="Paint faded pedestrian stripes at the open far crossing",
@@ -2577,6 +2606,7 @@ if __name__ == "__main__":
         window_shades=args.window_shades,
         open_cross_street=args.open_cross_street,
         garden_shrubs=args.garden_shrubs,
+        garden_fences=args.garden_fences,
         marked_crosswalks=args.marked_crosswalks,
         street_signs=args.street_signs,
         curb_ramps=args.curb_ramps,

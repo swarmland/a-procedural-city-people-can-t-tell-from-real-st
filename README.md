@@ -389,3 +389,12 @@ Pass `--entry-lanterns` to place small unlit lanterns on the brick beside select
 python render_street.py --seed 697 --camera-sidewalk right --camera-along 3.5 --heading 74 --camera-height 1.7 --camera-pitch 0 --horizontal-fov 46 --sun-azimuth 75 --sun-altitude 43 --detailed-street --door-numbers --entry-lanterns --output entry-lanterns.png
 python render_street.py --seed 719 --narrow --camera-along 8.3 --heading 76 --camera-height 1.7 --camera-pitch 0 --horizontal-fov 46 --sun-azimuth 250 --sun-altitude 42 --detailed-street --door-numbers --entry-lanterns --output setback-entry-lanterns.png
 ```
+
+## Fence the front gardens
+
+Pass `--garden-fences` to place low iron pickets on the garden walls. The rails end at each garden path. The [matched garden crops](examples/garden-fences.jpg) show the fences on the right.
+
+```bash
+python render_street.py --seed 739 --camera-sidewalk right --camera-along 6 --heading -24 --camera-height 1.6 --camera-pitch -11 --horizontal-fov 66 --sun-azimuth 250 --sun-altitude 43 --detailed-street --garden-shrubs --entry-lanterns --garden-fences --output garden-fences.png
+python render_street.py --seed 733 --narrow --camera-sidewalk right --camera-along 3 --heading 64 --camera-height 1.6 --camera-pitch -7 --horizontal-fov 57 --sun-azimuth 75 --sun-altitude 42 --detailed-street --garden-shrubs --entry-lanterns --garden-fences --output narrow-garden-fences.png
+```
