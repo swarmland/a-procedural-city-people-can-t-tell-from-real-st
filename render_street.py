@@ -1289,6 +1289,66 @@ class RoadRepairs:
         return np.uint8(np.clip(shaded * brightness[:, None], 0, 255))
 
 
+class DampAsphalt:
+    """Seeded patches of darker aggregate and a low, sky-tinted sheen."""
+
+    def __init__(self, seed, half):
+        rng = random.Random(f"damp-asphalt:{seed}")
+        self.patches = []
+        for station, distance in enumerate(
+            (5, 9, 15, 23, 35, 52, 76, 101, 122, 130, 146, 168)
+        ):
+            x = (-1 if station % 2 else 1) * rng.uniform(0.16, 0.43) * half
+            self.patches.append(
+                (
+                    x,
+                    distance + rng.uniform(-0.56, 0.56),
+                    rng.uniform(0.14, 0.23) * half,
+                    rng.uniform(1.18, 2.35),
+                    rng.uniform(0, math.tau),
+                )
+            )
+
+    def coverage(self, points, footprint):
+        x, y = points[:, :2].T
+        wetness = np.zeros(len(points))
+        for cx, cy, rx, ry, phase in self.patches:
+            dx, dy = x - cx, y - cy
+            nearby = (abs(dx) < 1.5 * rx) & (abs(dy) < 1.5 * ry)
+            if not nearby.any():
+                continue
+            a = dx[nearby] / rx + 0.15 * dy[nearby] / ry
+            b = dy[nearby] / ry
+            angle = np.arctan2(b, a)
+            edge = (
+                1 + 0.11 * np.sin(3 * angle + phase) + 0.08 * np.cos(5 * angle - phase)
+            )
+            sx, sy = footprint[nearby].T
+            blur = np.clip(0.5 * np.hypot(sx / rx, sy / ry), 0.055, 0.22)
+            amount = np.clip((edge - np.hypot(a, b) + blur) / (2 * blur), 0, 1)
+            wetness[nearby] = np.maximum(wetness[nearby], amount**2 * (3 - 2 * amount))
+        return wetness
+
+    def color(self, shaded, points, rays, footprint):
+        wetness = self.coverage(points, footprint)
+        active = wetness > 0
+        if not active.any():
+            return shaded
+        rays = rays[active]
+        elevation = np.clip(-rays[:, 2] / np.linalg.norm(rays, axis=1), 0, 1)
+        x, y = points[active, :2].T
+        glint = 0.72 + 0.28 * np.sin(2.1 * x - 1.7 * y) ** 2
+        sheen = (0.055 + 0.38 * glint * (1 - elevation) ** 5)[:, None]
+        source = shaded[active]
+        dark = 0.69 * source
+        wet = dark + sheen * (sky_color(elevation) - dark)
+        result = shaded.copy()
+        result[active] = np.uint8(
+            source + 0.91 * wetness[active, None] * (wet - source) + 0.5
+        )
+        return result
+
+
 class CrosswalkPaint:
     """Faded pedestrian stripes on the four approaches to the far crossing."""
 
@@ -1965,6 +2025,7 @@ def render(
     *,
     glazing=False,
     road_repairs=False,
+    damp_asphalt=False,
     roof_shadows=False,
     soft_roof_shadows=False,
     varied_stoops=False,
@@ -2072,6 +2133,7 @@ def render(
         else None
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
+    damp = DampAsphalt(seed, half) if damp_asphalt else None
     crosswalks = CrosswalkPaint(seed, half) if marked_crosswalks else None
     drains = CurbDrains(half) if curb_drains else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
@@ -2170,33 +2232,27 @@ def render(
                         and sign == 1
                     ):
                         shaded = sidewalk.color(shaded, points)
-                    if (
-                        repairs is not None
-                        and mat.name == "Weathered asphalt"
-                        and axis == 2
-                        and sign == 1
-                    ):
-                        shaded = repairs.color(shaded, points)
-                    if (
-                        (crosswalks is not None or drains is not None)
-                        and mat.name == "Weathered asphalt"
-                        and axis == 2
-                        and sign == 1
-                    ):
-                        ground_footprint = camera.pixel_footprint(
-                            rays[visible], t[visible], axis
-                        )[:, :2]
+                    if mat.name == "Weathered asphalt" and axis == 2 and sign == 1:
+                        if (
+                            damp is not None
+                            or crosswalks is not None
+                            or drains is not None
+                        ):
+                            ground_footprint = camera.pixel_footprint(
+                                rays[visible], t[visible], axis
+                            )[:, :2]
+                        if damp is not None:
+                            shaded = damp.color(
+                                shaded, points, rays[visible], ground_footprint
+                            )
+                        if repairs is not None:
+                            shaded = repairs.color(shaded, points)
                         if drains is not None:
                             shaded = drains.color(shaded, points, ground_footprint)
                         if crosswalks is not None:
                             shaded = crosswalks.color(shaded, points, ground_footprint)
-                    if (
-                        cars is not None
-                        and mat.name == "Weathered asphalt"
-                        and axis == 2
-                        and sign == 1
-                    ):
-                        shaded = cars.shade_road(shaded, points)
+                        if cars is not None:
+                            shaded = cars.shade_road(shaded, points)
                     frame[rect][visible] = shaded
                 depth[rect][visible] = t[visible]
     for ramp in block.curb_ramps:
@@ -2236,6 +2292,11 @@ if __name__ == "__main__":
         "--road-repairs",
         action="store_true",
         help="Show asphalt seams and utility covers",
+    )
+    parser.add_argument(
+        "--damp-asphalt",
+        action="store_true",
+        help="Darken irregular asphalt patches and give them a grazing sheen",
     )
     parser.add_argument(
         "--roof-shadows",
@@ -2449,6 +2510,7 @@ if __name__ == "__main__":
         args.heading,
         glazing=args.glazing,
         road_repairs=args.road_repairs,
+        damp_asphalt=args.damp_asphalt,
         roof_shadows=args.roof_shadows,
         soft_roof_shadows=args.soft_roof_shadows,
         varied_stoops=args.varied_stoops,

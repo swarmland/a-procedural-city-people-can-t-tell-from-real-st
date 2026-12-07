@@ -362,3 +362,12 @@ Pass `--clustered-foliage` for smaller overlapping clumps on the spring trees. T
 python render_street.py --seed 177 --heading 36 --camera-along 2 --camera-height 1.7 --camera-pitch 9 --horizontal-fov 60 --sun-azimuth 237 --sun-altitude 46 --detailed-street --leaf-on-trees --street-lamps --soft-roof-shadows --clustered-foliage --output clustered-foliage.png
 python render_street.py --seed 179 --narrow --heading 28 --camera-along 2 --camera-height 1.7 --camera-pitch 9 --horizontal-fov 60 --sun-azimuth 246 --sun-altitude 42 --detailed-street --leaf-on-trees --street-lamps --soft-roof-shadows --clustered-foliage --output narrow-clustered-foliage.png
 ```
+
+## Add damp patches to the road
+
+Pass `--damp-asphalt` for irregular patches of darker aggregate with a slight sheen at low viewing angles. The [matched road crops](examples/damp-asphalt.jpg) show the damp version on the right.
+
+```bash
+python render_street.py --seed 631 --heading 36 --camera-along 1 --camera-height 1.72 --camera-pitch -7 --horizontal-fov 68 --sun-azimuth 227 --sun-altitude 45 --detailed-street --clustered-foliage --damp-asphalt --output damp-asphalt.png
+python render_street.py --seed 641 --narrow --heading 32 --camera-sidewalk right --camera-along 1 --camera-height 1.72 --camera-pitch -7 --horizontal-fov 66 --sun-azimuth 67 --sun-altitude 40 --detailed-street --clustered-foliage --damp-asphalt --output narrow-damp-asphalt.png
+```
