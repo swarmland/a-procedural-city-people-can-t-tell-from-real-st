@@ -78,3 +78,18 @@ docker run --rm --network none --entrypoint python \
 ```
 
 Publish the pooled correct / trial counts, both per-class denominators, completed sessions, the corpus version and recruitment context. Invitation use restricts admission to recruited volunteers. The study operator verifies recruitment and tracks any known repeat participation.
+
+## Run the static GitHub Pages study
+
+The Pages cohort uses a separate frozen deck. Build it from the normalized corpus with `python build_pages.py CORPUS PUBLIC PRIVATE`, using new, disjoint directories. Publish only `PUBLIC` to the Pages source branch. Keep the answer file and private decryption key in `PRIVATE` out of Git and public logs, including after publication of the score.
+
+Select an enrollment cutoff before scoring. Ask first-time volunteers to complete the ten trials without looking up the images. Participants submit one encrypted GitHub issue each. The issue author is public. Treat the submissions as a self-selected volunteer sample and report the account-based deduplication and possible repeat participation.
+
+After cutoff, fetch issue metadata and select the numbers of genuine, eligible submissions. Inspect authors, timestamps and duplicates while the ballots are still encrypted. Save the selected issue numbers as a JSON array of integers. No participant names, issue identifiers or individual guesses belong in the published score.
+
+```sh
+gh api --paginate --slurp 'repos/swarmland/a-procedural-city-people-can-t-tell-from-real-st/issues?state=all&per_page=100' > issues.json
+python score_pages_ballots.py PRIVATE issues.json accepted.json --context "$RECRUITMENT_AND_COLLECTION_DATES"
+```
+
+Publish the corpus version, completed-session count, total and per-class correct / trial counts, and recruitment context. With no eligible completed submissions, leave the starting score pending. The static page gives the same experience for both classes. Public access makes intentional source lookup possible, so the comparison relies on participants following the instructions.
