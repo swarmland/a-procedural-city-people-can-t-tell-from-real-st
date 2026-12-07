@@ -145,6 +145,107 @@ class CurbRamp:
         depth[rect][visible] = t[visible]
 
 
+@dataclass(frozen=True)
+class MarketAwning:
+    x: float
+    wall_y: float
+
+    width = 3.84
+    reach = 0.56
+    rear_height = 2.73
+    front_height = 2.53
+    valance_bottom = 2.49
+    stripe = 0.24
+
+    @property
+    def slope(self):
+        return (self.rear_height - self.front_height) / self.reach
+
+    def shadow(self, points, sun):
+        sx, sy, sz = sun
+        denominator = sz - self.slope * sy
+        if denominator <= 1e-10:
+            return np.zeros(len(points), dtype=bool)
+        x, y, z = points.T
+        distance = (self.rear_height + self.slope * (y - self.wall_y) - z) / denominator
+        return (
+            (distance > 1e-6)
+            & (abs(x + sx * distance - self.x) <= self.width / 2)
+            & (y + sy * distance >= self.wall_y - self.reach)
+            & (y + sy * distance <= self.wall_y)
+        )
+
+    def add_brackets(self, block):
+        frame = Material("Market awning frame", (0.093, 0.080, 0.067))
+        dark = Material("Market awning dark canvas", (0.35, 0.115, 0.082), 9)
+        light = Material("Market awning pale canvas", (0.69, 0.55, 0.36), 9)
+        block.box(frame, self.x, self.wall_y - 0.014, 2.715, 3.92, 0.034, 0.030)
+        for side in (-1, 1):
+            block.box(
+                frame,
+                self.x + side * 1.77,
+                self.wall_y - 0.276,
+                2.514,
+                0.034,
+                0.56,
+                0.022,
+            )
+        for i in range(16):
+            stripe_x = self.x - self.width / 2 + (i + 0.5) * self.stripe
+            block.box(
+                dark if i % 2 == 0 else light,
+                stripe_x,
+                self.wall_y - self.reach,
+                self.valance_bottom,
+                self.stripe,
+                0.024,
+                self.front_height - self.valance_bottom,
+            )
+
+    def draw(self, camera, frame, depth, sun):
+        left, right = self.x - self.width / 2, self.x + self.width / 2
+        forward = self.wall_y - self.reach
+        rect = camera.bounds(
+            (left, forward, self.front_height), (right, self.wall_y, self.rear_height)
+        )
+        if rect is None:
+            return
+        normal = np.array((0, -self.slope, 1))
+        rays = camera.rays[rect]
+        denominator = rays @ normal
+        distance = np.divide(
+            self.rear_height
+            + self.slope * (camera.eye[1] - self.wall_y)
+            - camera.eye[2],
+            denominator,
+            out=np.zeros_like(denominator),
+            where=abs(denominator) > 1e-10,
+        )
+        x = camera.eye[0] + distance * rays[..., 0]
+        y = camera.eye[1] + distance * rays[..., 1]
+        hit = (
+            (distance > 0.01)
+            & (distance < depth[rect])
+            & (x >= left)
+            & (x <= right)
+            & (y >= forward)
+            & (y <= self.wall_y)
+        )
+        if not hit.any():
+            return
+        step = rays[..., 0][hit] / denominator[hit]
+        dx = abs(camera.right[0] - step * (camera.right @ normal))
+        dy = abs(camera.up[0] - step * (camera.up @ normal))
+        footprint = np.maximum(1e-8, (dx + dy) * distance[hit] / camera.focal)
+        dark = periodic_coverage(x[hit] - left, footprint, 2 * self.stripe, 0.5)
+        color = np.array((224, 204, 169)) + dark[:, None] * np.array((-61, -107, -88))
+        direct = (normal @ sun) / np.linalg.norm(normal)
+        sky = np.where(denominator[hit] < 0, 0.77 + 0.23 * max(0, direct), 0.76)
+        texture = 0.99 + 0.017 * np.sin(24 * x[hit] + 41 * y[hit])
+        frame[rect][hit] = np.uint8(np.clip(color * (sky * texture)[:, None], 0, 255))
+        depth[rect][hit] = distance[hit]
+
+
 class Block:
     def __init__(self):
         self.boxes = []
@@ -158,6 +259,7 @@ class Block:
         self.stoop_steps = set()
         self.window_box_leaves = []
         self.storefront_label = None
+        self.market_awning = None
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -517,6 +619,7 @@ def build_cross_street(
     recessed,
     curb_ramps,
     storefront_side,
+    market_awning,
 ):
     """Build corner frontages around an open crossing and a second block."""
     wall = half + walk
@@ -571,6 +674,7 @@ def build_cross_street(
             height = 0.5 + floors * STOREY_HEIGHT
             masonry(x, frontage + 3.5, 5, 7, height)
             block.box(stone, x, frontage - 0.05, height - 0.16, 5, 0.10, 0.16)
+            storefront = side == storefront_side and index == 0
             second_block_openings(
                 block,
                 (x, frontage),
@@ -580,8 +684,11 @@ def build_cross_street(
                 floors,
                 index % 3,
                 stone,
-                storefront=side == storefront_side and index == 0,
+                storefront=storefront,
             )
+            if storefront and market_awning:
+                block.market_awning = MarketAwning(x, frontage)
+                block.market_awning.add_brackets(block)
 
         start = frontage + 7
         index = 0
@@ -651,11 +758,13 @@ def build(
     stoop_railings=False,
     open_cross_street=False,
     corner_storefront=False,
+    market_awning=False,
     garden_shrubs=False,
     garden_fences=False,
     curb_ramps=False,
     door_numbers=False,
 ):
+    corner_storefront = corner_storefront or market_awning
     open_cross_street = open_cross_street or curb_ramps or corner_storefront
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
@@ -908,6 +1017,7 @@ def build(
             recessed_windows,
             curb_ramps,
             (-1 if seed % 2 else 1) if corner_storefront else None,
+            market_awning,
         )
         build_background_blocks(block, seed, half, walk, concrete, recessed_windows)
     else:
@@ -2556,6 +2666,7 @@ def render(
     window_shades=False,
     open_cross_street=False,
     corner_storefront=False,
+    market_awning=False,
     garden_shrubs=False,
     garden_fences=False,
     marked_crosswalks=False,
@@ -2593,6 +2704,7 @@ def render(
         or second_block_trees,
         garden_shrubs=garden_shrubs,
         corner_storefront=corner_storefront,
+        market_awning=market_awning,
         garden_fences=garden_fences,
         curb_ramps=curb_ramps,
         door_numbers=door_numbers,
@@ -2760,6 +2872,16 @@ def render(
                         in ("Sidewalk slabs", "Garden path", "Weathered asphalt")
                     ):
                         shading = {**shading, "contact_shade": contact.sample(points)}
+                    elif (
+                        block.market_awning is not None
+                        and mat.name.startswith("Storefront ")
+                        and axis == 1
+                        and sign == -1
+                    ):
+                        shading = {
+                            **shading,
+                            "trim_shadowed": block.market_awning.shadow(points, sun),
+                        }
                     road_surface = (
                         mat.name == "Weathered asphalt" and axis == 2 and sign == 1
                     )
@@ -2828,6 +2950,8 @@ def render(
                 depth[rect][visible] = t[visible]
     for ramp in block.curb_ramps:
         ramp.draw(camera, frame, depth, half, lighting, shadows, sidewalk)
+    if block.market_awning is not None:
+        block.market_awning.draw(camera, frame, depth, sun)
     if block.railings is not None:
         block.railings.draw(camera, frame, depth, sun)
     if block.shrubs is not None:
@@ -3074,6 +3198,11 @@ if __name__ == "__main__":
         help="Open the far crossing and give one corner a small market storefront",
     )
     parser.add_argument(
+        "--market-awning",
+        action="store_true",
+        help="Add a sloped striped cloth awning above the corner market",
+    )
+    parser.add_argument(
         "--garden-shrubs",
         action="store_true",
         help="Grow low shrubs inside front garden beds",
@@ -3187,6 +3316,7 @@ if __name__ == "__main__":
         window_shades=args.window_shades,
         open_cross_street=args.open_cross_street,
         corner_storefront=args.corner_storefront,
+        market_awning=args.market_awning,
         garden_shrubs=args.garden_shrubs,
         garden_fences=args.garden_fences,
         marked_crosswalks=args.marked_crosswalks,
