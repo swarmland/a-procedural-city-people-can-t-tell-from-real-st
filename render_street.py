@@ -1111,6 +1111,7 @@ def render(
     leaf_off_trees=False,
     front_gardens=False,
     parked_cars=False,
+    varied_cars=False,
     sun_azimuth=None,
     sun_altitude=None,
     facade_shadows=False,
@@ -1143,11 +1144,11 @@ def render(
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     trees = StreetTrees(seed, half, block, utilities, sun) if leaf_off_trees else None
     cars = None
-    if parked_cars:
+    if parked_cars or varied_cars:
         # The baseline corpus build only needs this module's default renderer.
         from parked_cars import ParkedCars
 
-        cars = ParkedCars(seed, half, sun)
+        cars = ParkedCars(seed, half, sun, varied=varied_cars)
     shadows = (
         RoofShadows(block, trees, cars.shadow_masses if cars else (), sun)
         if roof_shadows or custom_sun is not None
@@ -1357,6 +1358,11 @@ if __name__ == "__main__":
         default=68,
         help="Horizontal field of view in degrees (40–95)",
     )
+    parser.add_argument(
+        "--varied-cars",
+        action="store_true",
+        help="Park cars with compact and upright rooflines along the curb",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1380,6 +1386,7 @@ if __name__ == "__main__":
         leaf_off_trees=args.leaf_off_trees,
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
+        varied_cars=args.varied_cars,
         sun_azimuth=args.sun_azimuth,
         sun_altitude=args.sun_altitude,
         facade_shadows=args.facade_shadows,

@@ -53,6 +53,41 @@ class ParkedCarsTest(unittest.TestCase):
         self.assertFalse(blocked_frame.any())
         self.assertTrue(np.all(blocked_depth == 0.03))
 
+    def test_varied_cabins_keep_chassis_and_follow_oriented_mesh_bounds(self):
+        orientations = set()
+        for half in (2.8, 4.3):
+            parked = ParkedCars(229, half)
+            varied = ParkedCars(229, half, varied=True)
+            self.assertEqual(parked.sites, varied.sites)
+            self.assertEqual(len(parked.triangles), len(varied.triangles))
+            for (plain, plain_color), (changed, changed_color) in zip(
+                parked.triangles, varied.triangles, strict=True
+            ):
+                self.assertEqual(plain_color, changed_color)
+                if plain_color == (34, 33, 32):
+                    np.testing.assert_array_equal(plain, changed)
+
+            roof_heights = []
+            for index, site in enumerate(varied.sites):
+                vertices = np.concatenate(
+                    [
+                        triangle
+                        for triangle, _ in varied.triangles
+                        if abs(triangle[:, 1].mean() - site.y) < site.length / 2
+                    ]
+                )
+                cabin = vertices[(vertices[:, 2] == 0.84) | (vertices[:, 2] > 0.86)]
+                low, high = varied.shadow_masses[2 * index + 1]
+                np.testing.assert_allclose(low, cabin.min(axis=0), rtol=0, atol=1e-12)
+                np.testing.assert_allclose(high, cabin.max(axis=0), rtol=0, atol=1e-12)
+                self.assertLessEqual(
+                    np.abs(vertices[:, 0] - site.x).max(), site.width / 2 + 1e-12
+                )
+                orientations.add(np.sign((low[1] + high[1]) / 2 - site.y))
+                roof_heights.append(high[2])
+            self.assertEqual(sorted(roof_heights), [1.31, 1.31, 1.53, 1.53])
+        self.assertEqual(orientations, {-1, 1})
+
     def test_contact_shadows_are_local_to_the_parked_car(self):
         parking = ParkedCars(229, 4.3)
         site = parking.sites[0]
