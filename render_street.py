@@ -312,9 +312,39 @@ class StoopRailings:
             depth[rect][visible] = distance[visible]
 
 
+def second_block_openings(block, origin, axis, sign, width, floors, door_bay, stone):
+    """Place shallow window and door details against either frontage axis."""
+    glass = Material("Distant glazing", (0.068, 0.082, 0.085))
+    frame = Material("Distant window frame", (0.49, 0.43, 0.35), 8)
+    door = Material("Distant door", (0.085, 0.128, 0.116), 9)
+    threshold = Material("Distant threshold", stone.color, stone.variation)
+
+    def detail(mat, along, z, projection, depth, span, height):
+        center = list(origin)
+        sizes = [span, span]
+        center[axis] += sign * (projection - depth / 2)
+        center[1 - axis] += along
+        sizes[axis] = depth
+        block.box(mat, *center, z, *sizes, height)
+
+    for bay in range(3):
+        along = (bay - 1) * width * 0.29
+        for floor in range(floors):
+            if floor == 0 and bay == door_bay:
+                detail(frame, along, 0.29, 0.09, 0.09, 1.10, 2.10)
+                detail(door, along, 0.29, 0.105, 0.035, 0.91, 1.99)
+                detail(glass, along, 1.74, 0.118, 0.028, 0.65, 0.44)
+                detail(threshold, along, 0.14, 0.38, 0.38, 1.14, 0.15)
+                continue
+            z = WINDOW_SILL + floor * STOREY_HEIGHT
+            detail(frame, along, z, 0.085, 0.085, 0.97, 1.49)
+            detail(glass, along, z + 0.066, 0.104, 0.031, 0.82, 1.35)
+            detail(frame, along, z + 0.72, 0.117, 0.026, 0.84, 0.044)
+            detail(stone, along, z - 0.075, 0.142, 0.142, 1.04, 0.075)
+
+
 def build_cross_street(block, half, walk, concrete, stone, bricks, rng, recessed):
     """Build corner frontages around an open crossing and a second block."""
-    glass = Material("Distant glazing", (0.068, 0.082, 0.085))
     wall = half + walk
     frontage = CROSS_STREET_FAR + walk
 
@@ -344,15 +374,12 @@ def build_cross_street(block, half, walk, concrete, stone, bricks, rng, recessed
             height = 0.5 + floors * STOREY_HEIGHT
             masonry(x, frontage + 3.5, 5, 7, height)
             block.box(stone, x, frontage - 0.05, height - 0.16, 5, 0.10, 0.16)
-            for bay in (-1.42, 0, 1.42):
-                for floor in range(floors):
-                    z = WINDOW_SILL + floor * STOREY_HEIGHT
-                    block.box(glass, x + bay, frontage - 0.022, z, 0.79, 0.045, 1.43)
-                    block.box(
-                        stone, x + bay, frontage - 0.065, z - 0.06, 0.93, 0.10, 0.06
-                    )
+            second_block_openings(
+                block, (x, frontage), 1, -1, 5, floors, index % 3, stone
+            )
 
         start = frontage + 7
+        index = 0
         while start < SECOND_BLOCK_END - 5:
             width = rng.uniform(4.35, 5.45)
             y = start + width / 2
@@ -360,13 +387,11 @@ def build_cross_street(block, half, walk, concrete, stone, bricks, rng, recessed
             height = 0.5 + floors * STOREY_HEIGHT
             masonry(side * (wall + 3.5), y, 7, width, height)
             block.box(stone, side * (wall - 0.05), y, height - 0.16, 0.10, width, 0.16)
-            for offset in (-width / 3, 0, width / 3):
-                for floor in range(floors):
-                    z = WINDOW_SILL + floor * STOREY_HEIGHT
-                    block.box(
-                        glass, side * (wall - 0.022), y + offset, z, 0.045, 0.78, 1.43
-                    )
+            second_block_openings(
+                block, (side * wall, y), 0, -side, width, floors, index % 3, stone
+            )
             start += width
+            index += 1
 
 
 def build(
