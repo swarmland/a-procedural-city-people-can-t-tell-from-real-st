@@ -1757,6 +1757,7 @@ class StreetTrees:
         sun=SUN,
         *,
         leaf_on=False,
+        clustered=False,
         first_block=True,
         second_block=False,
     ):
@@ -1801,13 +1802,22 @@ class StreetTrees:
         ]
         self.leaves = []
         self.projected_leaves = []
-        if leaf_on:
-            self.leaf_out(seed)
+        if leaf_on or clustered:
+            self.leaf_out(seed, clustered=clustered)
 
-    def leaf_out(self, seed):
+    def leaf_out(self, seed, *, clustered=False):
         rng = random.Random(f"tree-leaves:{seed}")
         projection = np.column_stack((np.eye(2), -self.sun[:2] / self.sun[2]))
         facade_limit = self.branch_limit + 0.01
+
+        def add_leaf(center, radii, rgb):
+            self.leaves.append((center, radii, rgb))
+            axes = projection * radii
+            ellipse = axes @ axes.T
+            self.projected_leaves.append(
+                (projection @ center, np.sqrt(np.diag(ellipse)), np.linalg.inv(ellipse))
+            )
+
         for _, tip, thickness in self.branches:
             if thickness > 0.008 or rng.random() < 0.18:
                 continue
@@ -1843,16 +1853,18 @@ class StreetTrees:
                         )
                     )
                 )
-                self.leaves.append((center, radii, rgb))
-                axes = projection * radii
-                ellipse = axes @ axes.T
-                self.projected_leaves.append(
-                    (
-                        projection @ center,
-                        np.sqrt(np.diag(ellipse)),
-                        np.linalg.inv(ellipse),
+                if clustered:
+                    # The core contains the twig tip. All three lobes fit inside
+                    # the original ellipsoid and the lobes overlap the core.
+                    direction = np.array(
+                        (math.cos(heading + 0.75), math.sin(heading + 0.75), 0.5)
                     )
-                )
+                    split = 0.41 * radii * direction / math.sqrt(1.25)
+                    add_leaf(center - 0.30 * offset, 0.70 * radii, rgb)
+                    add_leaf(center + split, 0.55 * radii, 1.06 * rgb)
+                    add_leaf(center - split, 0.55 * radii, 0.94 * rgb)
+                else:
+                    add_leaf(center, radii, rgb)
 
     def grow(self, root, rng):
         def branch(start, angle, reach, rise, radius):
@@ -1962,6 +1974,7 @@ def render(
     recessed_windows=False,
     leaf_off_trees=False,
     leaf_on_trees=False,
+    clustered_foliage=False,
     front_gardens=False,
     parked_cars=False,
     varied_cars=False,
@@ -2026,6 +2039,7 @@ def render(
         else None
     )
     signs = StreetSigns(seed, half, block) if street_signs else None
+    leaf_on_trees = leaf_on_trees or clustered_foliage
     first_block_trees = leaf_off_trees or leaf_on_trees
     trees = None
     if first_block_trees or second_block_trees:
@@ -2036,6 +2050,7 @@ def render(
             utilities,
             sun,
             leaf_on=leaf_on_trees,
+            clustered=clustered_foliage,
             first_block=first_block_trees,
             second_block=second_block_trees,
         )
@@ -2377,6 +2392,11 @@ if __name__ == "__main__":
         help="Add a light spring canopy to the street trees",
     )
     parser.add_argument(
+        "--clustered-foliage",
+        action="store_true",
+        help="Use smaller overlapping lobes in the spring tree crowns",
+    )
+    parser.add_argument(
         "--street-signs",
         action="store_true",
         help="Add paired street names at the far crossing",
@@ -2438,6 +2458,7 @@ if __name__ == "__main__":
         recessed_windows=args.recessed_windows,
         leaf_off_trees=args.leaf_off_trees,
         leaf_on_trees=args.leaf_on_trees,
+        clustered_foliage=args.clustered_foliage,
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
         varied_cars=args.varied_cars,
