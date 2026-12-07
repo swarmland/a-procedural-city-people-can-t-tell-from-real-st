@@ -202,3 +202,12 @@ Pass `--stoop-railings` for dark metal handrails seated on the original treads. 
 python render_street.py --seed 431 --heading 70 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --output railings.png
 python render_street.py --seed 439 --narrow --heading 61 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --output narrow-railings.png
 ```
+
+## Fabric window shades
+
+Pass `--window-shades` for seeded fabric shades behind selected window panes. Shade edges shift with the viewpoint because the fabric sits behind the glass. Short door panes retain their existing treatment. The [matched crops](examples/window-shades.jpg) show the shaded windows on the right.
+
+```sh
+python render_street.py --seed 443 --heading 74 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --window-shades --output window-shades.png
+python render_street.py --seed 451 --narrow --heading 67 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --window-shades --output narrow-window-shades.png
+```

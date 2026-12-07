@@ -14,6 +14,7 @@ STOREY_HEIGHT = 2.85
 WINDOW_SILL = 1.01
 WINDOW_SPAN = 1.02
 WINDOW_HEIGHT = 1.60
+WINDOW_INTERIOR = (0.028, 0.033, 0.035)
 REVEAL_DEPTH = 0.24
 SUN = (0.68, -0.36, 0.64)
 BRICK_COURSE = 0.073
@@ -774,6 +775,35 @@ class SetbackFacades:
         return colors, np.isfinite(distance)
 
 
+class WindowShades:
+    """Seeded fabric seen through the pane at a small interior setback."""
+
+    def __init__(self, seed):
+        self.seed = seed
+
+    def backing(self, points, eye, low, high):
+        if high[2] - low[2] < 1:
+            return None
+        location = ":".join(f"{coordinate:.5f}" for coordinate in low)
+        rng = random.Random(f"window-shades:{self.seed}:{location}")
+        drop = rng.choice((0, 0, 0, 0.36, 0.52, 0.73, 0.93))
+        distance = abs(points[0, 0] - eye[0])
+        if drop == 0 or distance < 1e-7:
+            return None
+        cloth = rng.choice(((0.17, 0.15, 0.12), (0.15, 0.15, 0.14), (0.12, 0.11, 0.09)))
+        through = points + (points - eye) * (0.13 / distance)
+        y, z = through[:, 1:].T
+        bottom = high[2] - drop * (high[2] - low[2])
+        edge = np.minimum.reduce(
+            (y - low[1] - 0.024, high[1] - y - 0.024, z - bottom, high[2] - z)
+        )
+        opacity = np.clip(edge / 0.024 + 0.5, 0, 1)
+        weave = 0.92 + 0.04 * np.cos((high[2] - z) * 44) + 0.03 * np.cos(y * 57)
+        return WINDOW_INTERIOR + opacity[:, None] * (
+            np.asarray(cloth) * weave[:, None] - WINDOW_INTERIOR
+        )
+
+
 class FacadeReflections:
     """Low-resolution orthographic elevations for the glass reflection pass."""
 
@@ -818,7 +848,7 @@ class FacadeReflections:
                 image[y0:y1, x0:x1] = np.array(mat.color) * daylight
             self.elevations[side] = (start, image)
 
-    def color(self, points, eye, side):
+    def color(self, points, eye, side, *, backing=None):
         incident = points - eye
         length = np.linalg.norm(incident, axis=1)
         cos_angle = abs(incident[:, 0]) / length
@@ -844,9 +874,8 @@ class FacadeReflections:
         light = np.where(on_wall[:, None], sample, sky)
         light[(~on_wall) & (incident[:, 2] < 0)] = (0.12, 0.115, 0.105)
         reflectance = (0.04 + 0.96 * (1 - cos_angle) ** 5)[:, None]
-        radiance = reflectance * light + (1 - reflectance) * np.array(
-            (0.028, 0.033, 0.035)
-        )
+        interior = WINDOW_INTERIOR if backing is None else backing
+        radiance = reflectance * light + (1 - reflectance) * interior
         return np.uint8(np.clip(radiance, 0, 1) ** (1 / 2.2) * 255)
 
 
@@ -1242,6 +1271,7 @@ def render(
     varied_rooflines=False,
     directional_clouds=False,
     stoop_railings=False,
+    window_shades=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1284,8 +1314,11 @@ def render(
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
     clouds = DirectionalClouds(seed) if directional_clouds else None
+    shades = WindowShades(seed) if window_shades else None
     reflections = (
-        FacadeReflections(block, half + 2.35, sun, clouds=clouds) if glazing else None
+        FacadeReflections(block, half + 2.35, sun, clouds=clouds)
+        if glazing or shades is not None
+        else None
     )
     trim_shadows = TrimShadows(block, sun) if facade_shadows else None
     sky = (
@@ -1319,8 +1352,16 @@ def render(
                 # The hit lies exactly on this face. A tiny negative Z at the road
                 # would floor into the grain cell below the ground plane.
                 points[:, axis] = plane
-                if reflections is not None and axis == 0 and mat.name == "Window glass":
-                    frame[rect][visible] = reflections.color(points, camera.eye, sign)
+                window = axis == 0 and mat.name == "Window glass"
+                backing = (
+                    shades.backing(points, camera.eye, low, high)
+                    if window and shades is not None
+                    else None
+                )
+                if window and (glazing or backing is not None):
+                    frame[rect][visible] = reflections.color(
+                        points, camera.eye, sign, backing=backing
+                    )
                 else:
                     shading = lighting
                     if (
@@ -1514,6 +1555,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Add metal handrails along the edges of rowhouse stoops",
     )
+    parser.add_argument(
+        "--window-shades",
+        action="store_true",
+        help="Show partly lowered fabric shades behind selected panes",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1547,6 +1593,7 @@ if __name__ == "__main__":
         varied_rooflines=args.varied_rooflines,
         directional_clouds=args.directional_clouds,
         stoop_railings=args.stoop_railings,
+        window_shades=args.window_shades,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
