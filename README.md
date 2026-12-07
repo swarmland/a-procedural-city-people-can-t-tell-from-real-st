@@ -39,3 +39,12 @@ Pass `--road-repairs` to add seeded asphalt seams and flush utility covers on th
 python render_street.py --seed 71 --heading 31 --road-repairs --output road-repairs.png
 python render_street.py --seed 71 --heading 31 --narrow --road-repairs --output narrow-repairs.png
 ```
+
+## Compare shadows from the roofline
+
+With `--roof-shadows`, pavement darkens where the seeded roof mass blocks direct sunlight. [The side-by-side comparison](examples/roofline-shadows.jpg) shows both widths using seed 93 at a 28° heading. The left column uses the baseline lighting and the right column uses the roofline shadows. Both images use the same camera. The public study deck is already frozen.
+
+```sh
+python render_street.py --seed 93 --heading 28 --roof-shadows --output roof-shadows.png
+python render_street.py --seed 93 --heading 28 --narrow --roof-shadows --output narrow-shadows.png
+```
