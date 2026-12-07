@@ -1696,6 +1696,66 @@ class SidewalkSlabs:
         return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
 
 
+class SidewalkServiceLids:
+    """Small, filtered cast-iron fittings on original sidewalk slab tops."""
+
+    radius = 0.148
+
+    def __init__(self, seed, half, block):
+        rng = random.Random(f"sidewalk-service-lids:{seed}")
+        self.sites = []
+        for side in (-1, 1):
+            for candidates in curbside_sites(block, side, (6, 26, 48, 74, 98), 0.50):
+                if candidates:
+                    x = side * (half + rng.uniform(1.11, 1.25))
+                    y = rng.choice(candidates) + rng.uniform(-0.24, 0.24)
+                    self.sites.append((x, y))
+
+    def color(self, shaded, points, footprint):
+        x, y = points[:, :2].T
+        widths, lengths = np.maximum(footprint[:, :2], 1e-8).T
+        scale = np.maximum(widths, lengths)
+        radii = self.radius - np.array((0, 0.010, 0.026))
+        output = shaded.copy()
+        for cx, cy in self.sites:
+            dx, dy = x - cx, y - cy
+            nearby = (
+                (abs(dx) < self.radius + widths / 2)
+                & (abs(dy) < self.radius + lengths / 2)
+                & (scale < 0.28)
+            )
+            if not nearby.any():
+                continue
+            dx, dy = dx[nearby], dy[nearby]
+            sx, sy = widths[nearby], lengths[nearby]
+            distance = np.hypot(dx, dy)
+            span = np.divide(
+                abs(dx) * sx + abs(dy) * sy,
+                distance,
+                out=np.maximum(sx, sy),
+                where=distance > 1e-8,
+            )
+
+            opacity = 0.5 + (radii[:, None] - distance) / span
+            outer, rim, center = np.clip(opacity, 0, 1)
+            ribs = periodic_coverage(dx + 0.004, sx, 0.042, 0.19)
+            grips = ribs * np.clip(1 - abs(dy) / 0.065, 0, 1)
+            plate = (1 - 0.24 * grips[:, None]) * np.array((93, 90, 82))
+            metal = (
+                (outer - rim)[:, None] * np.array((64, 59, 51))
+                + (rim - center)[:, None] * np.array((109, 93, 75))
+                + center[:, None] * plate
+            )
+            concrete = shaded[nearby]
+            light = np.clip(concrete.mean(axis=1) / 170, 0.40, 1.35)
+            fade = np.clip(1 - scale[nearby] / 0.28, 0, 1)
+            delta = metal * light[:, None] - outer[:, None] * concrete
+            output[nearby] = np.uint8(
+                np.clip(np.rint(concrete + fade[:, None] * delta), 0, 255)
+            )
+        return output
+
+
 class MasonryWeathering:
     """Brick coloration anchored to wall-scale coordinates rather than pixels."""
 
@@ -3200,6 +3260,7 @@ def render(
     facade_shadows=False,
     brick_filtering=False,
     sidewalk_slabs=False,
+    sidewalk_service_lids=False,
     ground_contact=False,
     door_details=False,
     door_transoms=False,
@@ -3344,6 +3405,9 @@ def render(
     drains = CurbDrains(half) if curb_drains else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
+    service_lids = (
+        SidewalkServiceLids(seed, half, block) if sidewalk_service_lids else None
+    )
     contact = GroundContactShade(block) if ground_contact else None
     clouds = DirectionalClouds(seed) if directional_clouds else None
     shades = WindowShades(seed) if window_shades else None
@@ -3535,6 +3599,17 @@ def render(
                         and sign == 1
                     ):
                         shaded = sidewalk.color(shaded, points)
+                    if (
+                        service_lids is not None
+                        and mat.name == "Sidewalk slabs"
+                        and axis == 2
+                        and sign == 1
+                        and plane == 0.14
+                    ):
+                        footprint = camera.pixel_footprint(
+                            rays[visible], t[visible], axis
+                        )
+                        shaded = service_lids.color(shaded, points, footprint)
                     if (
                         mulch is not None
                         and box_index in mulch.chips
@@ -3735,6 +3810,11 @@ if __name__ == "__main__":
         "--sidewalk-slabs",
         action="store_true",
         help="Vary sidewalk concrete and shade the joints between slabs",
+    )
+    parser.add_argument(
+        "--sidewalk-service-lids",
+        action="store_true",
+        help="Add small flush cast-iron lids to the sidewalk slabs",
     )
     parser.add_argument(
         "--ground-contact",
@@ -3997,6 +4077,7 @@ if __name__ == "__main__":
         facade_shadows=args.facade_shadows,
         brick_filtering=args.brick_filtering,
         sidewalk_slabs=args.sidewalk_slabs,
+        sidewalk_service_lids=args.sidewalk_service_lids,
         ground_contact=args.ground_contact,
         door_details=args.door_details,
         door_transoms=args.door_transoms,
