@@ -52,7 +52,10 @@ if (deck) {
     byId('finish').querySelector('h1').focus();
   }
 
-  byId('eligible').addEventListener('change', event => byId('begin').disabled = !event.target.checked);
+  const eligibility = byId('eligible');
+  eligibility.addEventListener('change', () => byId('begin').disabled = !eligibility.checked);
+  eligibility.disabled = false;
+  byId('begin').disabled = !eligibility.checked;
   byId('begin').addEventListener('click', async () => {
     byId('intro').hidden = true;
     byId('trial').hidden = false;
