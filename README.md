@@ -75,3 +75,12 @@ Pass `--masonry-weathering` to add seeded tonal patches to brick walls and darke
 python render_street.py --seed 149 --heading 63 --glazing --varied-stoops --masonry-weathering --output weathering.png
 python render_street.py --seed 153 --narrow --heading 77 --glazing --varied-stoops --masonry-weathering --output narrow-weathering.png
 ```
+
+## Recess rowhouse windows
+
+Pass `--recessed-windows` to set the sashes into the masonry. The [matched views](examples/recessed-windows.jpg) show the window depth on the right. At oblique angles, the brick edges partially hide the trim and glass.
+
+```sh
+python render_street.py --seed 163 --heading 65 --glazing --roof-shadows --varied-stoops --masonry-weathering --recessed-windows --output recessed.png
+python render_street.py --seed 167 --narrow --heading 48 --glazing --roof-shadows --varied-stoops --masonry-weathering --recessed-windows --output narrow-recessed.png
+```

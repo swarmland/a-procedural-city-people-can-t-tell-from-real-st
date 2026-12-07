@@ -10,6 +10,12 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+STOREY_HEIGHT = 2.85
+WINDOW_SILL = 1.01
+WINDOW_SPAN = 1.02
+WINDOW_HEIGHT = 1.60
+REVEAL_DEPTH = 0.24
+
 
 @dataclass(frozen=True)
 class Material:
@@ -23,14 +29,69 @@ class Block:
     def __init__(self):
         self.boxes = []
         self.frontages = {}
+        self.shadow_envelopes = []
 
-    def box(self, mat, x, y, z, dx, dy, dz):
+    def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
         high = np.array((x + dx / 2, y + dy / 2, z + dz))
-        self.boxes.append((low, high, mat))
+        boxes = self.shadow_envelopes if shadow_only else self.boxes
+        boxes.append((low, high, mat))
 
 
-def build(seed, narrow, *, varied_stoops=False):
+def masonry_front(detail, brick, start, width, height, floors, door_bay):
+    def fill(left, right, bottom, top):
+        detail(
+            brick,
+            -REVEAL_DEPTH / 2,
+            (left + right) / 2,
+            bottom,
+            REVEAL_DEPTH,
+            right - left,
+            top - bottom,
+        )
+
+    end = start + width
+    bottom = 0
+    for floor in range(floors):
+        sill = WINDOW_SILL + floor * STOREY_HEIGHT
+        lintel = sill + WINDOW_HEIGHT
+        fill(start, end, bottom, sill)
+        left = start
+        for bay in range(3):
+            if floor == 0 and bay == door_bay:
+                continue
+            center = start + width * (bay + 0.5) / 3
+            fill(left, center - WINDOW_SPAN / 2, sill, lintel)
+            left = center + WINDOW_SPAN / 2
+        fill(left, end, sill, lintel)
+        bottom = lintel
+    fill(start, end, bottom, height)
+
+
+def recessed_sash(detail, wood, pane, y, z):
+    rail = 0.075
+    # The rear of the frame overlaps the glass so oblique rays cannot see a slit.
+    depth = -0.19
+    thickness = 0.09
+    for offset in (0, WINDOW_HEIGHT - rail):
+        detail(wood, depth, y, z + offset, thickness, WINDOW_SPAN, rail)
+    for side in (-1, 1):
+        detail(
+            wood,
+            depth,
+            y + side * (WINDOW_SPAN - rail) / 2,
+            z + rail,
+            thickness,
+            rail,
+            WINDOW_HEIGHT - 2 * rail,
+        )
+    detail(
+        pane, -0.22, y, z + rail, 0.02, WINDOW_SPAN - 2 * rail, WINDOW_HEIGHT - 2 * rail
+    )
+    detail(wood, depth, y, z + 0.77, thickness, WINDOW_SPAN - 2 * rail, 0.05)
+
+
+def build(seed, narrow, *, varied_stoops=False, recessed_windows=False):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     block = Block()
@@ -79,17 +140,9 @@ def build(seed, narrow, *, varied_stoops=False):
         while start < 119:
             width = rng.uniform(4.25, 5.6)
             floors = rng.choice((2, 2, 2, 3))
-            height = 0.5 + 2.85 * floors
+            height = 0.5 + STOREY_HEIGHT * floors
             mid = start + width / 2
-            block.box(rng.choice(bricks), side * (wall + 3.5), mid, 0, 7, width, height)
-
-            detail(stone, 0.035, mid, 0.14, 0.07, width, 0.42)
-            for z, proj, tall in (
-                (height - 0.32, 0.10, 0.14),
-                (height - 0.17, 0.16, 0.12),
-                (height - 0.05, 0.21, 0.10),
-            ):
-                detail(wood, proj / 2, mid, z, proj, width, tall)
+            brick = rng.choice(bricks)
             if varied_stoops:
                 door_bay = entrance_rng.choice((0, 2))
                 steps = entrance_rng.choice((3, 4))
@@ -98,6 +151,35 @@ def build(seed, narrow, *, varied_stoops=False):
                 rise = (0.65 - 0.14) / steps
             else:
                 door_bay, steps, tread, stair_width, rise = 0, 3, 0.29, 1.24, 0.17
+            block.box(
+                brick,
+                side * (wall + 3.5),
+                mid,
+                0,
+                7,
+                width,
+                height,
+                shadow_only=recessed_windows,
+            )
+            if recessed_windows:
+                block.box(
+                    brick,
+                    side * (wall + (7 + REVEAL_DEPTH) / 2),
+                    mid,
+                    0,
+                    7 - REVEAL_DEPTH,
+                    width,
+                    height,
+                )
+                masonry_front(detail, brick, start, width, height, floors, door_bay)
+
+            detail(stone, 0.035, mid, 0.14, 0.07, width, 0.42)
+            for z, proj, tall in (
+                (height - 0.32, 0.10, 0.14),
+                (height - 0.17, 0.16, 0.12),
+                (height - 0.05, 0.21, 0.10),
+            ):
+                detail(wood, proj / 2, mid, z, proj, width, tall)
             for floor in range(floors):
                 for bay in range(3):
                     y = start + width * (bay + 0.5) / 3
@@ -117,18 +199,23 @@ def build(seed, narrow, *, varied_stoops=False):
                                 rise,
                             )
                         continue
-                    z = 1.01 + floor * 2.85
-                    detail(wood, 0.055, y, z, 0.11, 1.02, 1.60)
-                    detail(pane, 0.117, y, z + 0.075, 0.018, 0.86, 1.45)
-                    detail(wood, 0.132, y, z + 0.77, 0.027, 0.88, 0.05)
+                    z = WINDOW_SILL + floor * STOREY_HEIGHT
+                    if recessed_windows:
+                        recessed_sash(detail, wood, pane, y, z)
+                    else:
+                        detail(wood, 0.055, y, z, 0.11, WINDOW_SPAN, WINDOW_HEIGHT)
+                        detail(pane, 0.117, y, z + 0.075, 0.018, 0.86, 1.45)
+                        detail(wood, 0.132, y, z + 0.77, 0.027, 0.88, 0.05)
                     detail(stone, 0.09, y, z - 0.075, 0.19, 1.17, 0.075)
-                    detail(stone, 0.06, y, z + 1.60, 0.12, 1.14, 0.105)
+                    detail(stone, 0.06, y, z + WINDOW_HEIGHT, 0.12, 1.14, 0.105)
             detail(iron, 0.08, start + 0.12, 0.14, 0.11, 0.11, height - 0.4)
             start += width
         block.frontages[side] = block.boxes[first_house:]
     # A cross street closes the distant view.
     for j in range(-5, 6):
         block.box(rng.choice(bricks), j * 5, 128, 0, 5, 7, rng.uniform(6, 10))
+        if recessed_windows:
+            block.shadow_envelopes.append(block.boxes[-1])
     return half, block
 
 
@@ -356,9 +443,14 @@ class RoofShadows:
     def __init__(self, block):
         self.masses = [
             (low, high)
-            for low, high, material in block.boxes
-            if material.brick or material.name == "Utility timber"
+            for low, high, mat in (block.shadow_envelopes or block.boxes)
+            if mat.brick
         ]
+        self.masses.extend(
+            (low, high)
+            for low, high, mat in block.boxes
+            if mat.name == "Utility timber"
+        )
 
     def mask(self, points):
         x, y, z = points.T
@@ -481,8 +573,11 @@ def render(
     varied_stoops=False,
     street_utilities=False,
     masonry_weathering=False,
+    recessed_windows=False,
 ):
-    half, block = build(seed, narrow, varied_stoops=varied_stoops)
+    half, block = build(
+        seed, narrow, varied_stoops=varied_stoops, recessed_windows=recessed_windows
+    )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     camera = Camera(half, heading)
     shadows = RoofShadows(block) if roof_shadows else None
@@ -588,6 +683,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Add seeded weathering to exposed brick walls",
     )
+    parser.add_argument(
+        "--recessed-windows",
+        action="store_true",
+        help="Set window sashes behind the brick facade plane",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -602,4 +702,5 @@ if __name__ == "__main__":
         varied_stoops=args.varied_stoops,
         street_utilities=args.street_utilities,
         masonry_weathering=args.masonry_weathering,
+        recessed_windows=args.recessed_windows,
     )
