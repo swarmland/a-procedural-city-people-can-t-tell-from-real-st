@@ -691,14 +691,26 @@ class Camera:
             )
 
     def __init__(
-        self, half, heading, *, height=1.79, pitch=None, horizontal_fov=68, along=0
+        self,
+        half,
+        heading,
+        *,
+        height=1.79,
+        pitch=None,
+        horizontal_fov=68,
+        along=0,
+        sidewalk="left",
     ):
         self.check_framing(height, pitch, horizontal_fov, along=along)
-        self.eye = np.array((-(half + 1), along, height))
+        if sidewalk not in ("left", "right"):
+            raise ValueError("Camera sidewalk must be left or right")
+        side = -1 if sidewalk == "left" else 1
+        self.eye = np.array((side * (half + 1), along, height))
         self.forward = np.array((0.32, 1.0, 0.018))
         if heading is not None:
             angle = math.radians(heading)
             self.forward = np.array((math.sin(angle), math.cos(angle), 0.018))
+        self.forward[0] *= -side
         if pitch is not None:
             tilt = math.radians(pitch)
             self.forward[:2] *= math.cos(tilt) / np.linalg.norm(self.forward[:2])
@@ -1715,6 +1727,7 @@ def render(
     camera_pitch=None,
     horizontal_fov=68,
     camera_along=0,
+    camera_sidewalk="left",
 ):
     custom_sun = daylight_direction(sun_azimuth, sun_altitude)
     sun = SUN if custom_sun is None else custom_sun
@@ -1739,6 +1752,7 @@ def render(
         pitch=camera_pitch,
         horizontal_fov=horizontal_fov,
         along=camera_along,
+        sidewalk=camera_sidewalk,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     signs = StreetSigns(seed, half, block) if street_signs else None
@@ -2002,7 +2016,13 @@ if __name__ == "__main__":
         "--camera-along",
         type=float,
         default=0,
-        help="Position in metres along the original sidewalk (-12–116)",
+        help="Position in metres along the chosen sidewalk (-12–116)",
+    )
+    parser.add_argument(
+        "--camera-sidewalk",
+        choices=("left", "right"),
+        default="left",
+        help="Sidewalk to stand on when looking down the street",
     )
     parser.add_argument(
         "--varied-cars",
@@ -2110,4 +2130,5 @@ if __name__ == "__main__":
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
         camera_along=args.camera_along,
+        camera_sidewalk=args.camera_sidewalk,
     )
