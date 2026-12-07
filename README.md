@@ -416,3 +416,12 @@ Pass `--stoop-weathering` for pale wear along the step noses and darker marks on
 python render_street.py --seed 751 --camera-sidewalk right --camera-along 9.8 --heading -31 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 66 --sun-azimuth 255 --sun-altitude 43 --front-gardens --garden-shrubs --garden-fences --stoop-railings --door-details --entry-lanterns --glazing --roof-shadows --sidewalk-slabs --stoop-weathering --output stoop-weathering.png
 python render_street.py --seed 757 --narrow --varied-stoops --camera-along 11.9 --heading -12 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 64 --sun-azimuth 65 --sun-altitude 42 --front-gardens --garden-shrubs --garden-fences --stoop-railings --door-details --entry-lanterns --glazing --roof-shadows --sidewalk-slabs --stoop-weathering --output narrow-stoop-weathering.png
 ```
+
+## Scatter fallen leaves in the gutter
+
+Pass `--gutter-leaves` for a small scatter of fallen leaves beside street trees. The [matched gutter crops](examples/gutter-leaves.jpg) show the leaves on the right.
+
+```bash
+python render_street.py --seed 769 --camera-sidewalk right --camera-along 14.4 --heading 19 --camera-height 1.31 --camera-pitch -14 --horizontal-fov 70 --sun-azimuth 245 --sun-altitude 43 --detailed-street --clustered-foliage --damp-asphalt --gutter-leaves --output gutter-leaves.png
+python render_street.py --seed 775 --narrow --camera-along 12.4 --heading 19 --camera-height 1.31 --camera-pitch -14 --horizontal-fov 70 --sun-azimuth 80 --sun-altitude 42 --detailed-street --clustered-foliage --damp-asphalt --gutter-leaves --output narrow-gutter-leaves.png
+```

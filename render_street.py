@@ -1423,6 +1423,77 @@ class DampAsphalt:
         return result
 
 
+class GutterLeaves:
+    """Sparse, filtered leaf shapes scattered in the gutter near tree pits."""
+
+    colors = ((137, 90, 46), (116, 71, 39), (155, 112, 61), (105, 77, 50))
+
+    def __init__(self, seed, half, block):
+        rng = random.Random(f"gutter-leaves:{seed}")
+        self.half = half
+        self.clusters = []
+        for low, high, mat in block.boxes:
+            if mat.name != "Tree pit soil":
+                continue
+            x, y, _ = (low + high) / 2
+            side = -1 if x < 0 else 1
+            leaves = []
+            for _ in range(rng.randrange(22, 34)):
+                angle = rng.uniform(0, math.tau)
+                cx = side * (half - rng.uniform(0.13, 0.50))
+                cy = y + rng.triangular(-1.25, 1.48, 0.25)
+                leaves.append(
+                    (
+                        cx,
+                        cy,
+                        math.cos(angle),
+                        math.sin(angle),
+                        rng.uniform(0.029, 0.063),
+                        rng.uniform(0.017, 0.032),
+                        rng.choice(self.colors),
+                    )
+                )
+            self.clusters.append((side, y, leaves))
+
+    @staticmethod
+    def coverage(dx, dy, span_x, span_y, cosine, sine, length, width):
+        u = dx * cosine + dy * sine
+        v = dy * cosine - dx * sine
+        footprint_u = 0.5 * (span_x * abs(cosine) + span_y * abs(sine))
+        footprint_v = 0.5 * (span_x * abs(sine) + span_y * abs(cosine))
+        spread_u = np.minimum(0.12, footprint_u)
+        spread_v = np.minimum(0.12, footprint_v)
+        bent = v + 0.20 * width * np.minimum(1, (u / length) ** 2)
+        shape = abs(u) / (length + spread_u) + abs(bent) / (width + spread_v)
+        blend = np.clip(
+            (1 - shape) / np.maximum(0.13, spread_u / length + spread_v / width),
+            0,
+            1,
+        )
+        density = (length / (length + footprint_u)) * (width / (width + footprint_v))
+        return blend * density
+
+    def color(self, shaded, points, footprint):
+        x, y = points[:, :2].T
+        result = shaded.copy()
+        for side, center_y, leaves in self.clusters:
+            edge = self.half - side * x
+            nearby = (edge > 0) & (edge < 0.72) & (abs(y - center_y) < 1.70)
+            if not nearby.any():
+                continue
+            local_x, local_y = x[nearby], y[nearby]
+            sx, sy = footprint[nearby].T
+            painted = shaded[nearby].astype(float)
+            light = np.clip(painted.mean(axis=1) / 91, 0.52, 1.12)[:, None]
+            for cx, cy, cosine, sine, length, width, color in leaves:
+                opacity = self.coverage(
+                    local_x - cx, local_y - cy, sx, sy, cosine, sine, length, width
+                )
+                painted += opacity[:, None] * (light * color - painted)
+            result[nearby] = np.uint8(np.clip(painted + 0.5, 0, 255))
+        return result
+
+
 class CrosswalkPaint:
     """Faded pedestrian stripes on the four approaches to the far crossing."""
 
@@ -2110,6 +2181,7 @@ def render(
     recessed_windows=False,
     leaf_off_trees=False,
     leaf_on_trees=False,
+    gutter_leaves=False,
     clustered_foliage=False,
     front_gardens=False,
     parked_cars=False,
@@ -2183,7 +2255,7 @@ def render(
     )
     signs = StreetSigns(seed, half, block) if street_signs else None
     leaf_on_trees = leaf_on_trees or clustered_foliage
-    first_block_trees = leaf_off_trees or leaf_on_trees
+    first_block_trees = leaf_off_trees or leaf_on_trees or gutter_leaves
     trees = None
     if first_block_trees or second_block_trees:
         trees = StreetTrees(
@@ -2218,6 +2290,7 @@ def render(
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
     damp = DampAsphalt(seed, half) if damp_asphalt else None
+    litter = GutterLeaves(seed, half, block) if gutter_leaves else None
     crosswalks = CrosswalkPaint(seed, half) if marked_crosswalks else None
     drains = CurbDrains(half) if curb_drains else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
@@ -2329,6 +2402,7 @@ def render(
                     if mat.name == "Weathered asphalt" and axis == 2 and sign == 1:
                         if (
                             damp is not None
+                            or litter is not None
                             or crosswalks is not None
                             or drains is not None
                         ):
@@ -2341,6 +2415,8 @@ def render(
                             )
                         if repairs is not None:
                             shaded = repairs.color(shaded, points)
+                        if litter is not None:
+                            shaded = litter.color(shaded, points, ground_footprint)
                         if drains is not None:
                             shaded = drains.color(shaded, points, ground_footprint)
                         if crosswalks is not None:
@@ -2437,6 +2513,11 @@ if __name__ == "__main__":
         "--leaf-off-trees",
         action="store_true",
         help="Add seeded leafless curbside trees",
+    )
+    parser.add_argument(
+        "--gutter-leaves",
+        action="store_true",
+        help="Scatter fallen leaves in the asphalt gutter beside street trees",
     )
     parser.add_argument(
         "--front-gardens",
@@ -2646,6 +2727,7 @@ if __name__ == "__main__":
         recessed_windows=args.recessed_windows,
         leaf_off_trees=args.leaf_off_trees,
         leaf_on_trees=args.leaf_on_trees,
+        gutter_leaves=args.gutter_leaves,
         clustered_foliage=args.clustered_foliage,
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
