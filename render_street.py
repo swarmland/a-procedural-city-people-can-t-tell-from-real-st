@@ -557,6 +557,50 @@ def sky_color(vertical_direction):
     return np.array((221, 225, 223)) + elevation[..., None] * np.array((-66, -34, -9))
 
 
+def sample_field(field, horizontal, vertical):
+    x0 = np.floor(horizontal).astype(int)
+    z0 = np.floor(vertical).astype(int)
+    fx, fz = horizontal - x0, vertical - z0
+    x = fx * fx * (3 - 2 * fx)
+    z = fz * fz * (3 - 2 * fz)
+    width, height = field.shape
+    left, right = x0 % width, (x0 + 1) % width
+    bottom, top = z0 % height, (z0 + 1) % height
+    lower = (1 - x) * field[left, bottom] + x * field[right, bottom]
+    upper = (1 - x) * field[left, top] + x * field[right, top]
+    return (1 - z) * lower + z * upper
+
+
+class DirectionalClouds:
+    """Thin cloud cover in a fixed basis shared by sky and glass rays."""
+
+    def __init__(self, seed):
+        rng = np.random.default_rng(
+            random.Random(f"directional-clouds:{seed}").getrandbits(64)
+        )
+        self.fields = rng.uniform(-1, 1, (2, 64, 64))
+
+    def color(self, directions):
+        unit = directions / np.linalg.norm(directions, axis=-1, keepdims=True)
+        elevation = unit[..., 2]
+        background = sky_color(elevation)
+        above_horizon = elevation > 0.035
+        x, y, z = unit[above_horizon].T
+        # Project onto an elevated layer, with finer variation across the wisps.
+        scale = 1 / (z + 0.34)
+        along = (0.91 * x + 0.41 * y) * 2.9 * scale
+        across = (0.91 * y - 0.41 * x) * 7.2 * scale
+        broad = sample_field(self.fields[0], along, across)
+        fine = sample_field(self.fields[1], 2.65 * along, 2.65 * across)
+        density = np.clip((0.76 * broad + 0.24 * fine - 0.21) / 0.56, 0, 1)
+        fade = np.clip((z - 0.035) / 0.14, 0, 1)
+        alpha = 0.64 * density**2 * (3 - 2 * density) * fade**2 * (3 - 2 * fade)
+        background[above_horizon] += alpha[:, None] * (
+            np.array((239, 241, 242)) - background[above_horizon]
+        )
+        return background
+
+
 class SidewalkSlabs:
     """Tone and recessed-looking joints on a continuous concrete surface."""
 
@@ -583,6 +627,8 @@ class SidewalkSlabs:
 class MasonryWeathering:
     """Brick coloration anchored to wall-scale coordinates rather than pixels."""
 
+    sample = staticmethod(sample_field)
+
     def __init__(self, seed):
         rng = np.random.default_rng(
             random.Random(f"masonry-weathering:{seed}").getrandbits(64)
@@ -598,20 +644,6 @@ class MasonryWeathering:
         damp = near_walk * (0.04 + 0.17 * np.clip(0.5 + broad / 2, 0, 1))
         tone = 1 + 0.15 * broad + 0.05 * smaller - damp
         return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
-
-    @staticmethod
-    def sample(field, horizontal, vertical):
-        x0 = np.floor(horizontal).astype(int)
-        z0 = np.floor(vertical).astype(int)
-        fx, fz = horizontal - x0, vertical - z0
-        x = fx * fx * (3 - 2 * fx)
-        z = fz * fz * (3 - 2 * fz)
-        width, height = field.shape
-        left, right = x0 % width, (x0 + 1) % width
-        bottom, top = z0 % height, (z0 + 1) % height
-        lower = (1 - x) * field[left, bottom] + x * field[right, bottom]
-        upper = (1 - x) * field[left, top] + x * field[right, top]
-        return (1 - z) * lower + z * upper
 
 
 def sample_elevation(elevation, reflected_y, reflected_z, density):
@@ -706,8 +738,9 @@ class FacadeReflections:
 
     density = 32  # texels per metre
 
-    def __init__(self, block, wall, sun=SUN):
+    def __init__(self, block, wall, sun=SUN, *, clouds=None):
         self.wall = wall
+        self.clouds = clouds
         self.elevations = {}
         self.setbacks = {
             side: SetbackFacades(plots, side, sun)
@@ -762,7 +795,11 @@ class FacadeReflections:
             sample, on_wall = sample_elevation(
                 elevation, reflected_y, reflected_z, self.density
             )
-        sky = (sky_color(incident[:, 2] / length) / 255) ** 2.2
+        sky = sky_color(incident[:, 2] / length)
+        if self.clouds is not None:
+            sky_visible = ~on_wall & (incident[:, 2] > 0)
+            sky[sky_visible] = self.clouds.color(incident[sky_visible] * (-1, 1, 1))
+        sky = (sky / 255) ** 2.2
         light = np.where(on_wall[:, None], sample, sky)
         light[(~on_wall) & (incident[:, 2] < 0)] = (0.12, 0.115, 0.105)
         reflectance = (0.04 + 0.96 * (1 - cos_angle) ** 5)[:, None]
@@ -1162,6 +1199,7 @@ def render(
     sidewalk_slabs=False,
     door_details=False,
     varied_rooflines=False,
+    directional_clouds=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1202,9 +1240,17 @@ def render(
     repairs = RoadRepairs(seed, half) if road_repairs else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
-    reflections = FacadeReflections(block, half + 2.35, sun) if glazing else None
+    clouds = DirectionalClouds(seed) if directional_clouds else None
+    reflections = (
+        FacadeReflections(block, half + 2.35, sun, clouds=clouds) if glazing else None
+    )
     trim_shadows = TrimShadows(block, sun) if facade_shadows else None
-    frame = sky_color(camera.sky_direction_z).astype(np.uint8)
+    sky = (
+        clouds.color(camera.rays)
+        if clouds is not None
+        else sky_color(camera.sky_direction_z)
+    )
+    frame = sky.astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
     for low, high, mat in block.boxes:
@@ -1413,6 +1459,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Vary rowhouse cornice heights and add masonry chimneys",
     )
+    parser.add_argument(
+        "--directional-clouds",
+        action="store_true",
+        help="Add thin clouds to the sky and window reflections",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1444,6 +1495,7 @@ if __name__ == "__main__":
         sidewalk_slabs=args.sidewalk_slabs,
         door_details=args.door_details,
         varied_rooflines=args.varied_rooflines,
+        directional_clouds=args.directional_clouds,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
