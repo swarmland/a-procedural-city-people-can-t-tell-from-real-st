@@ -363,6 +363,15 @@ python render_street.py --seed 571 --heading 84 --camera-along 12 --camera-heigh
 python render_street.py --seed 577 --narrow --heading 82 --camera-along 15 --camera-sidewalk right --camera-height 1.7 --camera-pitch 1 --horizontal-fov 45 --sun-azimuth 70 --sun-altitude 42 --detailed-street --door-numbers --output narrow-door-numbers.png
 ```
 
+## Round the rowhouse downspouts
+
+Pass `--rounded-downspouts` for round iron pipes with short wall straps at the original downspout sites. The [matched façade crops](examples/rounded-downspouts.jpg) show the pipes on the right.
+
+```bash
+python render_street.py --seed 1249 --camera-sidewalk left --camera-along 4.60 --heading -23 --camera-height 1.65 --camera-pitch 10 --horizontal-fov 78 --sun-azimuth 110 --sun-altitude 40 --detailed-street --street-lamps --utility-drops --window-boxes --window-units --glazing --rounded-downspouts --output standard-downspouts.png
+python render_street.py --seed 1259 --narrow --camera-sidewalk right --camera-along 28.4 --heading -10 --camera-height 1.65 --camera-pitch 10 --horizontal-fov 78 --sun-azimuth 250 --sun-altitude 38 --detailed-street --street-lamps --utility-drops --window-boxes --window-units --glazing --rounded-downspouts --output narrow-downspouts.png
+```
+
 ## Plant trees beyond the crossing
 
 Pass `--second-block-trees` to open the far intersection and add three trees on alternating sidewalks beyond the crossing. They are bare by default and follow `--leaf-on-trees` for spring foliage. The [matched crossing crops](examples/second-block-trees.jpg) show the added trees on the right.

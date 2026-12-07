@@ -21,6 +21,7 @@ BRICK_COURSE = 0.073
 BRICK_WIDTH = 0.21
 MORTAR_BED = 0.006
 MORTAR_HEAD = 0.036
+DOWNSPOUT_RADIUS = 0.047
 SIDEWALK_SLABS = range(-10, 62)
 CROSS_STREET_NEAR = 126.0
 CROSS_STREET_FAR = 136.5
@@ -258,6 +259,7 @@ class Block:
         self.curb_boxes = {}
         self.door_numbers = None
         self.stoop_steps = set()
+        self.downspouts = {}
         self.window_box_leaves = []
         self.storefront_label = None
         self.market_awning = None
@@ -385,6 +387,16 @@ def add_window_units(block, placements, recessed):
             block.box(
                 mat, side * (wall - depth), y, sill + bottom, thickness, span, height
             )
+
+
+def add_downspout_straps(block):
+    strap = Material("Downspout strap", (0.075, 0.085, 0.080), 14)
+    for index, heights in block.downspouts.items():
+        low, high, _ = block.boxes[index]
+        x, y = (low[:2] + high[:2]) / 2
+        side = -1 if x < 0 else 1
+        for height in heights:
+            block.box(strap, x + side * 0.052, y, height - 0.022, 0.064, 0.046, 0.044)
 
 
 def garden_fence(detail, depth, center, span, cap_top):
@@ -819,6 +831,7 @@ def build(
     sidewalk_slabs=False,
     door_details=False,
     entry_lanterns=False,
+    rounded_downspouts=False,
     window_boxes=False,
     window_units=False,
     varied_rooflines=False,
@@ -1090,6 +1103,11 @@ def build(
                             block.window_box_leaves,
                         )
                     detail(stone, 0.06, y, z + WINDOW_HEIGHT, 0.12, 1.14, 0.105)
+            if rounded_downspouts:
+                block.downspouts[len(block.boxes)] = (
+                    0.86,
+                    0.14 + 0.57 * (height - 0.4),
+                )
             detail(iron, 0.08, start + 0.12, 0.14, 0.11, 0.11, height - 0.4)
             start += width
             lot += 1
@@ -1122,6 +1140,8 @@ def build(
         add_basement_windows(block, basement_openings)
     if unit_placements:
         add_window_units(block, unit_placements, recessed_windows)
+    if block.downspouts:
+        add_downspout_straps(block)
     return half, block
 
 
@@ -2326,6 +2346,37 @@ def curbside_sites(block, side, stations, clearance):
         ]
 
 
+def draw_downspout(camera, frame, depth, low, high, mat, heights, sun):
+    """Shade and depth test the finite vertical pipe inside its original bounds."""
+    rect = camera.bounds(low, high)
+    if rect is None:
+        return
+    rays = camera.rays[rect]
+    horizontal = rays[..., :2]
+    offset = camera.eye[:2] - (low[:2] + high[:2]) / 2
+    a = np.sum(horizontal**2, axis=2)
+    b = horizontal @ offset
+    c = offset @ offset - DOWNSPOUT_RADIUS**2
+    discriminant = b**2 - a * c
+    t = np.divide(
+        -b - np.sqrt(np.maximum(0, discriminant)), a, out=np.zeros_like(a), where=a > 0
+    )
+    height = camera.eye[2] + t * rays[..., 2]
+    visible = (
+        (discriminant >= 0)
+        & (t > 0.01)
+        & (t < depth[rect])
+        & (height >= low[2])
+        & (height <= high[2])
+    )
+    outward = (offset + t[visible, None] * horizontal[visible]) / DOWNSPOUT_RADIUS
+    light = 0.76 + 0.53 * np.maximum(0, outward @ sun[:2])
+    collar = np.min(np.abs(height[visible, None] - heights), axis=1) < 0.027
+    tone = light * np.where(collar, 1.32, 1.0)
+    frame[rect][visible] = np.uint8((tone[:, None] * mat.color) ** (1 / 2.2) * 255)
+    depth[rect][visible] = t[visible]
+
+
 def segment_hit(camera, depth, start, end, radius):
     rect = camera.bounds(
         np.minimum(start, end) - radius, np.maximum(start, end) + radius
@@ -2935,6 +2986,7 @@ def render(
     ground_contact=False,
     door_details=False,
     entry_lanterns=False,
+    rounded_downspouts=False,
     window_boxes=False,
     window_units=False,
     varied_rooflines=False,
@@ -2973,6 +3025,7 @@ def render(
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
         entry_lanterns=entry_lanterns,
+        rounded_downspouts=rounded_downspouts,
         window_boxes=window_boxes,
         window_units=window_units,
         varied_rooflines=varied_rooflines,
@@ -3086,6 +3139,11 @@ def render(
     depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
     for box_index, (low, high, mat) in enumerate(block.boxes):
+        if box_index in block.downspouts:
+            draw_downspout(
+                camera, frame, depth, low, high, mat, block.downspouts[box_index], sun
+            )
+            continue
         curb_normal = block.curb_boxes.get(box_index) if curb_weathering else None
         rect = camera.bounds(low, high)
         if rect is None:
@@ -3443,6 +3501,11 @@ if __name__ == "__main__":
         help="Mount small unlit wall lanterns beside selected rowhouse doors",
     )
     parser.add_argument(
+        "--rounded-downspouts",
+        action="store_true",
+        help="Round the rowhouse downspouts and mount them with short iron straps",
+    )
+    parser.add_argument(
         "--window-boxes",
         action="store_true",
         help="Add small planted troughs beneath selected ground-floor windows",
@@ -3675,6 +3738,7 @@ if __name__ == "__main__":
         ground_contact=args.ground_contact,
         door_details=args.door_details,
         entry_lanterns=args.entry_lanterns,
+        rounded_downspouts=args.rounded_downspouts,
         window_boxes=args.window_boxes,
         window_units=args.window_units,
         varied_rooflines=args.varied_rooflines,
