@@ -91,7 +91,33 @@ def recessed_sash(detail, wood, pane, y, z):
     detail(wood, depth, y, z + 0.77, thickness, WINDOW_SPAN - 2 * rail, 0.05)
 
 
-def build(seed, narrow, *, varied_stoops=False, recessed_windows=False):
+def front_garden(detail, start, width, setback, doorway, stair_width):
+    path = Material("Garden path", (0.42, 0.38, 0.32), 9)
+    soil = Material("Garden soil", (0.14, 0.106, 0.068), 14)
+    planting = Material("Garden groundcover", (0.135, 0.188, 0.081), 13)
+    wall = Material("Garden retaining wall", (0.30, 0.275, 0.226), 18)
+    cap = Material("Garden wall cap", (0.45, 0.405, 0.33), 18)
+    path_width = stair_width + 0.14
+    detail(path, setback / 2, doorway, 0, setback, path_width, 0.14)
+    for left, right in (
+        (start + 0.04, doorway - path_width / 2),
+        (doorway + path_width / 2, start + width - 0.04),
+    ):
+        span = right - left
+        if span < 0.18:
+            continue
+        center = (left + right) / 2
+        detail(soil, (setback - 0.22) / 2, center, 0, setback - 0.22, span, 0.26)
+        detail(
+            planting, (setback - 0.22) / 2, center, 0.26, setback - 0.22, span, 0.035
+        )
+        detail(wall, setback - 0.11, center, 0, 0.22, span, 0.31)
+        detail(cap, setback - 0.11, center, 0.31, 0.22, span, 0.055)
+
+
+def build(
+    seed, narrow, *, varied_stoops=False, recessed_windows=False, front_gardens=False
+):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     block = Block()
@@ -125,18 +151,29 @@ def build(seed, narrow, *, varied_stoops=False, recessed_windows=False):
     ]
     half = 2.8 if narrow else 4.3
     walk = 2.35
+    walk_edge = half + walk
+    garden_groups = {}
+    if front_gardens:
+        layout_rng = random.Random(f"front-gardens:{seed}")
+        garden_side = layout_rng.choice((-1, 1))
+        first_garden = layout_rng.randint(2, 4)
+        garden_groups[garden_side] = (
+            (
+                range(first_garden, first_garden + 8),
+                layout_rng.choice((1.40, 1.65, 1.80)),
+            ),
+            (range(15, 21), layout_rng.choice((1.40, 1.65, 1.80))),
+        )
     block.box(road, 0, 48, -0.3, 250, 250, 0.3)
     for side in (-1, 1):
-        wall = half + walk
         for j in range(-10, 62):
             block.box(concrete, side * (half + walk / 2), 2 * j, 0, walk, 1.985, 0.14)
             block.box(stone, side * (half + 0.065), 2 * j, 0, 0.13, 1.99, 0.155)
 
-        def detail(mat, depth, y, z, thickness, span, tall, side=side, wall=wall):
-            block.box(mat, side * (wall - depth), y, z, thickness, span, tall)
-
         first_house = len(block.boxes)
         start = -18
+        lot = 0
+        groups = garden_groups.get(side, ())
         while start < 119:
             width = rng.uniform(4.25, 5.6)
             floors = rng.choice((2, 2, 2, 3))
@@ -151,6 +188,16 @@ def build(seed, narrow, *, varied_stoops=False, recessed_windows=False):
                 rise = (0.65 - 0.14) / steps
             else:
                 door_bay, steps, tread, stair_width, rise = 0, 3, 0.29, 1.24, 0.17
+
+            setback = next((depth for lots, depth in groups if lot in lots), 0)
+            wall = walk_edge + setback
+
+            def detail(mat, depth, y, z, thickness, span, tall, side=side, wall=wall):
+                block.box(mat, side * (wall - depth), y, z, thickness, span, tall)
+
+            if setback:
+                doorway = start + width * (door_bay + 0.5) / 3
+                front_garden(detail, start, width, setback, doorway, stair_width)
             block.box(
                 brick,
                 side * (wall + 3.5),
@@ -210,6 +257,7 @@ def build(seed, narrow, *, varied_stoops=False, recessed_windows=False):
                     detail(stone, 0.06, y, z + WINDOW_HEIGHT, 0.12, 1.14, 0.105)
             detail(iron, 0.08, start + 0.12, 0.14, 0.11, 0.11, height - 0.4)
             start += width
+            lot += 1
         block.frontages[side] = block.boxes[first_house:]
     # A cross street closes the distant view.
     for j in range(-5, 6):
@@ -450,7 +498,7 @@ class RoofShadows:
         self.masses.extend(
             (low, high)
             for low, high, mat in block.boxes
-            if mat.name == "Utility timber"
+            if mat.name in ("Utility timber", "Garden retaining wall")
         )
 
     def mask(self, points):
@@ -700,9 +748,14 @@ def render(
     masonry_weathering=False,
     recessed_windows=False,
     leaf_off_trees=False,
+    front_gardens=False,
 ):
     half, block = build(
-        seed, narrow, varied_stoops=varied_stoops, recessed_windows=recessed_windows
+        seed,
+        narrow,
+        varied_stoops=varied_stoops,
+        recessed_windows=recessed_windows,
+        front_gardens=front_gardens,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     trees = StreetTrees(seed, half, block, utilities) if leaf_off_trees else None
@@ -822,6 +875,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Add seeded leafless curbside trees",
     )
+    parser.add_argument(
+        "--front-gardens",
+        action="store_true",
+        help="Set back groups of rowhouses behind shallow front gardens",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -838,4 +896,5 @@ if __name__ == "__main__":
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
         leaf_off_trees=args.leaf_off_trees,
+        front_gardens=args.front_gardens,
     )
