@@ -1717,21 +1717,27 @@ class StreetTrees:
     soil_top = 0.141
     sun = np.array((RoofShadows.sun_x, RoofShadows.sun_y, RoofShadows.sun_z))
 
-    def __init__(self, seed, half, block, utilities, sun=SUN, *, leaf_on=False):
+    def __init__(
+        self,
+        seed,
+        half,
+        block,
+        utilities,
+        sun=SUN,
+        *,
+        leaf_on=False,
+        first_block=True,
+        second_block=False,
+    ):
         rng = random.Random(f"street-trees:{seed}")
         self.sun = np.array(sun)
         self.side = -utilities.side if utilities is not None else rng.choice((-1, 1))
         self.branch_limit = half + 2.12
         soil = Material("Tree pit soil", (0.12, 0.083, 0.055), 19)
         self.branches = []
-        for candidates in curbside_sites(
-            block, self.side, (16, 42, 74, 104), self.pit_length / 2 + 0.08
-        ):
-            if not candidates:
-                continue
-            root = np.array(
-                (self.side * (half + 0.54), rng.choice(candidates), self.soil_top)
-            )
+
+        def plant(side, y, growth_rng):
+            root = np.array((side * (half + 0.54), y, self.soil_top))
             block.box(
                 soil,
                 *root[:2],
@@ -1740,7 +1746,20 @@ class StreetTrees:
                 self.pit_length,
                 self.soil_top - 0.10,
             )
-            self.grow(root, rng)
+            self.grow(root, growth_rng)
+
+        if first_block:
+            for candidates in curbside_sites(
+                block, self.side, (16, 42, 74, 104), self.pit_length / 2 + 0.08
+            ):
+                if candidates:
+                    plant(self.side, rng.choice(candidates), rng)
+        if second_block:
+            far_rng = random.Random(f"second-block-trees:{seed}")
+            side = far_rng.choice((-1, 1))
+            for station in (151, 171, 191):
+                plant(side, station + far_rng.uniform(-1.5, 1.5), far_rng)
+                side = -side
         self.projected = [
             (
                 a[:2] - a[2] * self.sun[:2] / self.sun[2],
@@ -1931,6 +1950,7 @@ def render(
     curb_ramps=False,
     curb_drains=False,
     door_numbers=False,
+    second_block_trees=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1953,7 +1973,8 @@ def render(
         open_cross_street=open_cross_street
         or marked_crosswalks
         or street_signs
-        or curb_drains,
+        or curb_drains
+        or second_block_trees,
         garden_shrubs=garden_shrubs,
         curb_ramps=curb_ramps,
         door_numbers=door_numbers,
@@ -1969,11 +1990,19 @@ def render(
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     signs = StreetSigns(seed, half, block) if street_signs else None
-    trees = (
-        StreetTrees(seed, half, block, utilities, sun, leaf_on=leaf_on_trees)
-        if leaf_off_trees or leaf_on_trees
-        else None
-    )
+    first_block_trees = leaf_off_trees or leaf_on_trees
+    trees = None
+    if first_block_trees or second_block_trees:
+        trees = StreetTrees(
+            seed,
+            half,
+            block,
+            utilities,
+            sun,
+            leaf_on=leaf_on_trees,
+            first_block=first_block_trees,
+            second_block=second_block_trees,
+        )
     cars = None
     if parked_cars or varied_cars:
         # The baseline corpus build only needs this module's default renderer.
@@ -2327,6 +2356,11 @@ if __name__ == "__main__":
         help="Add numbered plaques to the rowhouse entrances",
     )
     parser.add_argument(
+        "--second-block-trees",
+        action="store_true",
+        help="Plant three street trees beyond the open far crossing",
+    )
+    parser.add_argument(
         "--soft-roof-shadows",
         action="store_true",
         help="Soften geometric shadow edges on the pavement",
@@ -2382,6 +2416,7 @@ if __name__ == "__main__":
         curb_ramps=args.curb_ramps,
         curb_drains=args.curb_drains,
         door_numbers=args.door_numbers,
+        second_block_trees=args.second_block_trees,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,

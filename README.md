@@ -335,3 +335,12 @@ Pass `--door-numbers` to add small numbered plaques below the glass on the first
 python render_street.py --seed 571 --heading 84 --camera-along 12 --camera-height 1.7 --camera-pitch 1 --horizontal-fov 45 --sun-azimuth 250 --sun-altitude 42 --detailed-street --door-numbers --output door-numbers.png
 python render_street.py --seed 577 --narrow --heading 82 --camera-along 15 --camera-sidewalk right --camera-height 1.7 --camera-pitch 1 --horizontal-fov 45 --sun-azimuth 70 --sun-altitude 42 --detailed-street --door-numbers --output narrow-door-numbers.png
 ```
+
+## Plant trees beyond the crossing
+
+Pass `--second-block-trees` to open the far intersection and add three trees on alternating sidewalks beyond the crossing. They are bare by default and follow `--leaf-on-trees` for spring foliage. The [matched crossing crops](examples/second-block-trees.jpg) show the added trees on the right.
+
+```bash
+python render_street.py --seed 593 --heading 8 --camera-along 116 --camera-height 1.7 --camera-pitch 1 --horizontal-fov 48 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --curb-ramps --curb-drains --soft-roof-shadows --leaf-on-trees --second-block-trees --output second-block-trees.png
+python render_street.py --seed 599 --narrow --heading 8 --camera-sidewalk right --camera-along 116 --camera-height 1.7 --camera-pitch 1 --horizontal-fov 48 --sun-azimuth 68 --sun-altitude 44 --detailed-street --marked-crosswalks --street-signs --curb-ramps --curb-drains --soft-roof-shadows --second-block-trees --output narrow-second-block-trees.png
+```
