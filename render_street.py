@@ -1325,6 +1325,18 @@ def sky_color(vertical_direction):
     return np.array((221, 225, 223)) + elevation[..., None] * np.array((-66, -34, -9))
 
 
+def apply_daylight_haze(frame, depth, rays):
+    """Blend distant visible surfaces toward the daylight horizon in linear light."""
+    # Convert the ray parameter to metres before computing transmission.
+    distance = depth * np.linalg.norm(rays, axis=2)
+    distant = np.isfinite(distance) & (distance > 27)
+    transmission = np.exp(-(distance[distant] - 27) / 540)[:, None]
+    horizon = (sky_color(0) / 255) ** 2.2
+    surface = (frame[distant] / 255) ** 2.2
+    radiance = transmission * surface + (1 - transmission) * horizon
+    frame[distant] = np.uint8(np.rint(radiance ** (1 / 2.2) * 255))
+
+
 def sample_field(field, horizontal, vertical):
     x0 = np.floor(horizontal).astype(int)
     z0 = np.floor(vertical).astype(int)
@@ -2887,6 +2899,7 @@ def render(
     window_boxes=False,
     varied_rooflines=False,
     directional_clouds=False,
+    daylight_haze=False,
     stoop_railings=False,
     window_shades=False,
     open_cross_street=False,
@@ -3230,6 +3243,8 @@ def render(
         utilities.draw(camera, frame, depth, sun)
     if trees is not None:
         trees.draw(camera, frame, depth, bark=tree_bark)
+    if daylight_haze:
+        apply_daylight_haze(frame, depth, camera.rays)
     output.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(frame).resize((960, 540), Image.Resampling.LANCZOS).save(
         output, format="PNG"
@@ -3466,6 +3481,11 @@ if __name__ == "__main__":
         help="Add thin clouds to the sky and window reflections",
     )
     parser.add_argument(
+        "--daylight-haze",
+        action="store_true",
+        help="Soften distant street surfaces toward the daylight horizon",
+    )
+    parser.add_argument(
         "--stoop-railings",
         action="store_true",
         help="Add metal handrails along the edges of rowhouse stoops",
@@ -3612,6 +3632,7 @@ if __name__ == "__main__":
         window_boxes=args.window_boxes,
         varied_rooflines=args.varied_rooflines,
         directional_clouds=args.directional_clouds,
+        daylight_haze=args.daylight_haze,
         stoop_railings=args.stoop_railings,
         window_shades=args.window_shades,
         open_cross_street=args.open_cross_street,
