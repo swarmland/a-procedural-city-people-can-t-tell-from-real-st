@@ -11,6 +11,17 @@ from pathlib import Path
 MARKER = re.compile(r"<!-- street-study-ballot-v1 -->\s*([A-Za-z0-9+/=]+)\s*")
 
 
+def check_cutoff(item, cutoff):
+    number = item["number"]
+    if datetime.fromisoformat(item["created_at"]) >= cutoff:
+        raise ValueError(f"Issue {number}: ballot was created at or after the cutoff")
+    if "last_edited_at" not in item:
+        raise ValueError(f"Issue {number}: snapshot is missing ballot edit metadata")
+    last_edit = item["last_edited_at"]
+    if last_edit is not None and datetime.fromisoformat(last_edit) >= cutoff:
+        raise ValueError(f"Issue {number}: ballot was edited at or after the cutoff")
+
+
 def score(private, issues, accepted, cutoff):
     record = json.loads((private / "answers.json").read_text())
     version, truth = record["version"], record["labels"]
@@ -25,8 +36,7 @@ def score(private, issues, accepted, cutoff):
     totals = [{"correct": 0, "trials": 0} for _ in range(2)]
     for number in accepted:
         item = by_number[number]
-        if datetime.fromisoformat(item["created_at"]) >= cutoff:
-            raise ValueError(f"Issue {number}: ballot was created after the cutoff")
+        check_cutoff(item, cutoff)
         author = item.get("user") or {}
         account = author.get("id")
         if author.get("type") != "User" or not account or account in users:
