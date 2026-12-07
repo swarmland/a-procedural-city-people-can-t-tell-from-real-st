@@ -1345,6 +1345,48 @@ class CrosswalkPaint:
         return painted
 
 
+class CurbDrains:
+    """Flush storm-drain grates on the asphalt at the far crossing."""
+
+    def __init__(self, half):
+        self.centers = tuple(
+            (side * (half - 0.30), y)
+            for side in (-1, 1)
+            for y in (CROSS_STREET_NEAR - 0.85, CROSS_STREET_FAR + 0.85)
+        )
+
+    @staticmethod
+    def overlap(center, span, radius):
+        left = np.maximum(center - span / 2, -radius)
+        right = np.minimum(center + span / 2, radius)
+        return left, np.maximum(right - left, 0)
+
+    def color(self, shaded, points, footprint):
+        x, y = points[:, :2].T
+        span_x, span_y = np.maximum(footprint, 1e-8).T
+        attenuation = np.zeros(len(points))
+        for cx, cy in self.centers:
+            dx, dy = x - cx, y - cy
+            nearby = (abs(dx) < 0.21 + span_x / 2) & (abs(dy) < 0.39 + span_y / 2)
+            if not nearby.any():
+                continue
+            dx, dy = dx[nearby], dy[nearby]
+            width, length = span_x[nearby], span_y[nearby]
+            _, outer_x = self.overlap(dx, width, 0.21)
+            _, outer_y = self.overlap(dy, length, 0.39)
+            _, inner_x = self.overlap(dx, width, 0.163)
+            start_y, inner_y = self.overlap(dy, length, 0.341)
+            slots = periodic_coverage(
+                start_y + inner_y / 2, np.maximum(inner_y, 1e-8), 0.062, 0.49
+            )
+            outer = (outer_x / width) * (outer_y / length)
+            inner = (inner_x / width) * (inner_y / length)
+            attenuation[nearby] += (
+                0.33 * (outer - inner) + (0.15 + 0.53 * slots) * inner
+            )
+        return np.uint8(shaded * (1 - attenuation[:, None]) + 0.5)
+
+
 class StreetSigns:
     """Two-sided street names above the sidewalk at the far crossing."""
 
@@ -1850,6 +1892,7 @@ def render(
     marked_crosswalks=False,
     street_signs=False,
     curb_ramps=False,
+    curb_drains=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1869,7 +1912,10 @@ def render(
         door_details=door_details,
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
-        open_cross_street=open_cross_street or marked_crosswalks or street_signs,
+        open_cross_street=open_cross_street
+        or marked_crosswalks
+        or street_signs
+        or curb_drains,
         garden_shrubs=garden_shrubs,
         curb_ramps=curb_ramps,
     )
@@ -1908,6 +1954,7 @@ def render(
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
     crosswalks = CrosswalkPaint(seed, half) if marked_crosswalks else None
+    drains = CurbDrains(half) if curb_drains else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
     clouds = DirectionalClouds(seed) if directional_clouds else None
@@ -2008,7 +2055,7 @@ def render(
                     ):
                         shaded = repairs.color(shaded, points)
                     if (
-                        crosswalks is not None
+                        (crosswalks is not None or drains is not None)
                         and mat.name == "Weathered asphalt"
                         and axis == 2
                         and sign == 1
@@ -2016,7 +2063,10 @@ def render(
                         ground_footprint = camera.pixel_footprint(
                             rays[visible], t[visible], axis
                         )[:, :2]
-                        shaded = crosswalks.color(shaded, points, ground_footprint)
+                        if drains is not None:
+                            shaded = drains.color(shaded, points, ground_footprint)
+                        if crosswalks is not None:
+                            shaded = crosswalks.color(shaded, points, ground_footprint)
                     if (
                         cars is not None
                         and mat.name == "Weathered asphalt"
@@ -2224,6 +2274,11 @@ if __name__ == "__main__":
         help="Slope four sidewalk ends down to the open far crossing",
     )
     parser.add_argument(
+        "--curb-drains",
+        action="store_true",
+        help="Add flush storm-drain grates beside the open far crossing",
+    )
+    parser.add_argument(
         "--soft-roof-shadows",
         action="store_true",
         help="Soften geometric shadow edges on the pavement",
@@ -2277,6 +2332,7 @@ if __name__ == "__main__":
         marked_crosswalks=args.marked_crosswalks,
         street_signs=args.street_signs,
         curb_ramps=args.curb_ramps,
+        curb_drains=args.curb_drains,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
