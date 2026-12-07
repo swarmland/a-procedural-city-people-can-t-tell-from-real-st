@@ -365,6 +365,28 @@ def add_basement_windows(block, openings):
         )
 
 
+def add_window_units(block, placements, recessed):
+    """Seat condenser housings on the lower edge of selected upper sashes."""
+    grille = Material("Window AC grille", (0.11, 0.13, 0.125), 9)
+    louvers = Material("Window AC louvers", (0.26, 0.28, 0.27))
+    back = -0.205 if recessed else 0.085
+    front = 0.265
+    for side, wall, y, sill, width, tone in placements:
+        housing = Material("Window AC housing", (tone, 0.98 * tone, 0.92 * tone), 12)
+        pieces = [
+            (housing, (back + front) / 2, 0, front - back, width, 0.315),
+            (grille, 0.270, 0.050, 0.018, width - 0.10, 0.212),
+        ]
+        pieces.extend(
+            (louvers, 0.280, z, 0.006, width - 0.10, 0.009)
+            for z in (0.081, 0.118, 0.155, 0.192, 0.229)
+        )
+        for mat, depth, bottom, thickness, span, height in pieces:
+            block.box(
+                mat, side * (wall - depth), y, sill + bottom, thickness, span, height
+            )
+
+
 def garden_fence(detail, depth, center, span, cap_top):
     """Place open ironwork along the centerline of a stone wall cap."""
     if span < 0.32:
@@ -798,6 +820,7 @@ def build(
     door_details=False,
     entry_lanterns=False,
     window_boxes=False,
+    window_units=False,
     varied_rooflines=False,
     stoop_railings=False,
     open_cross_street=False,
@@ -816,11 +839,13 @@ def build(
     lantern_rng = random.Random(f"entry-lanterns:{seed}") if entry_lanterns else None
     box_sites = random.Random(f"window-boxes:{seed}") if window_boxes else None
     box_planting = random.Random(f"window-box-foliage:{seed}") if window_boxes else None
+    unit_rng = random.Random(f"window-units:{seed}") if window_units else None
     roof_rng = random.Random(f"varied-rooflines:{seed}") if varied_rooflines else None
     basement_rng = (
         random.Random(f"basement-windows:{seed}") if basement_windows else None
     )
     basement_openings = []
+    unit_placements = []
     block = Block()
     if stoop_railings:
         block.railings = StoopRailings()
@@ -983,6 +1008,18 @@ def build(
                     (len(block.boxes), center, basement_rng.uniform(0.62, 0.78))
                 )
             detail(stone, 0.035, mid, 0.14, 0.07, width, 0.42)
+            if unit_rng is not None and unit_rng.random() < 0.34:
+                bay = unit_rng.randrange(3)
+                unit_placements.append(
+                    (
+                        side,
+                        wall,
+                        start + width * (bay + 0.5) / 3,
+                        WINDOW_SILL + STOREY_HEIGHT,
+                        unit_rng.uniform(0.60, 0.72),
+                        unit_rng.choice((0.48, 0.55)),
+                    )
+                )
             for z, proj, tall in (
                 (height - 0.32, 0.10, 0.14),
                 (height - 0.17, 0.16, 0.12),
@@ -1083,6 +1120,8 @@ def build(
     # The original frontages still serve reflections, trim shadows and site placement.
     if basement_openings:
         add_basement_windows(block, basement_openings)
+    if unit_placements:
+        add_window_units(block, unit_placements, recessed_windows)
     return half, block
 
 
@@ -2897,6 +2936,7 @@ def render(
     door_details=False,
     entry_lanterns=False,
     window_boxes=False,
+    window_units=False,
     varied_rooflines=False,
     directional_clouds=False,
     daylight_haze=False,
@@ -2934,6 +2974,7 @@ def render(
         door_details=door_details,
         entry_lanterns=entry_lanterns,
         window_boxes=window_boxes,
+        window_units=window_units,
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
         open_cross_street=open_cross_street
@@ -3407,6 +3448,11 @@ if __name__ == "__main__":
         help="Add small planted troughs beneath selected ground-floor windows",
     )
     parser.add_argument(
+        "--window-units",
+        action="store_true",
+        help="Seat small air conditioners in selected upper rowhouse windows",
+    )
+    parser.add_argument(
         "--camera-height",
         type=float,
         default=1.79,
@@ -3630,6 +3676,7 @@ if __name__ == "__main__":
         door_details=args.door_details,
         entry_lanterns=args.entry_lanterns,
         window_boxes=args.window_boxes,
+        window_units=args.window_units,
         varied_rooflines=args.varied_rooflines,
         directional_clouds=args.directional_clouds,
         daylight_haze=args.daylight_haze,

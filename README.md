@@ -507,6 +507,15 @@ python render_street.py --seed 784 --camera-sidewalk right --camera-along 5.21 -
 python render_street.py --seed 781 --narrow --camera-along 4.65 --heading -36 --camera-height 1.49 --camera-pitch -9 --horizontal-fov 65 --sun-azimuth 75 --sun-altitude 42 --detailed-street --garden-fences --entry-lanterns --window-boxes --output narrow-window-boxes.png
 ```
 
+## Fit small air conditioners in upper windows
+
+Pass `--window-units` for a few sill-mounted air conditioners with exterior grilles. The [matched façade crops](examples/window-units.jpg) show the units on the right.
+
+```bash
+python render_street.py --seed 1201 --camera-sidewalk left --camera-along 4.06 --heading -24 --camera-height 1.65 --camera-pitch 14 --horizontal-fov 72 --sun-azimuth 105 --sun-altitude 42 --detailed-street --street-lamps --utility-drops --window-boxes --glazing --window-units --output standard-window-units.png
+python render_street.py --seed 1217 --narrow --camera-sidewalk right --camera-along 21.96 --heading -13 --camera-height 1.65 --camera-pitch 14 --horizontal-fov 72 --sun-azimuth 253 --sun-altitude 36 --detailed-street --street-lamps --utility-drops --window-boxes --glazing --window-units --output narrow-window-units.png
+```
+
 ## Add a corner market
 
 Pass `--corner-storefront` to open the far intersection and give one corner building a market storefront. The [matched views](examples/corner-storefront.jpg) show the display windows, fascia and threshold on the right.
