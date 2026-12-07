@@ -756,6 +756,11 @@ class RoadRepairs:
             y = distance + rng.uniform(-0.65, 0.65)
             self.sites.append((x, y, rng.uniform(0.60, 0.85), station % 3 != 2))
 
+    @staticmethod
+    def blend(amount, start, stop):
+        fraction = np.clip((amount - start) / (stop - start), 0, 1)
+        return fraction * fraction * (3 - 2 * fraction)
+
     def color(self, shaded, points):
         x, y = points[:, :2].T
         brightness = np.ones(len(points))
@@ -764,16 +769,27 @@ class RoadRepairs:
             if not nearby.any():
                 continue
             dx, dy = x[nearby] - cx, y[nearby] - cy
-            # Offset repair seams interrupt the road's regular texture.
-            edge = np.maximum(abs(dx + 0.15 * dy), abs(dy - 0.1 * dx) / 1.50)
-            seam = radius + 0.035 * np.sin(dx * 26 + dy * 17)
-            tone = np.where(edge < seam - 0.025, 0.79, np.where(edge < seam, 0.65, 1.0))
+            along, across = dx + 0.10 * dy, dy / 1.22
+            angle = np.arctan2(across, along)
+            phase = cx * 2.13 + cy * 0.83
+            outline = 1 + 0.085 * np.sin(3 * angle + phase)
+            outline += 0.055 * np.cos(5 * angle - phase)
+            edge = np.hypot(along, across) / radius - outline
+            weight = 1 - self.blend(edge, -0.10, 0.04)
+            aggregate = (
+                0.88
+                + 0.026 * np.sin(dx * 12 + dy * 8 + phase)
+                + 0.020 * np.cos(dx * 23 - dy * 19)
+            )
+            seam = 0.034 * np.clip(1 - abs(edge) / 0.08, 0, 1)
+            tone = 1 + weight * (aggregate - seam - 1)
             if cover:
-                radial = dx * dx + dy * dy
-                inside = radial < 0.33**2
-                relief = np.sin(dx * 85) * np.sin(dy * 85)
-                iron = 0.83 + 0.09 * relief
-                tone = np.where(inside, iron, np.where(radial < 0.36**2, 0.56, tone))
+                radial = np.hypot(dx, dy)
+                collar = 1 - self.blend(radial, 0.342, 0.384)
+                tone += collar * (0.64 - tone)
+                face = 1 - self.blend(radial, 0.304, 0.333)
+                iron = 0.81 + 0.046 * np.sin(dx * 41) * np.sin(dy * 41)
+                tone += face * (iron - tone)
             brightness[nearby] *= tone
         return np.uint8(np.clip(shaded * brightness[:, None], 0, 255))
 
