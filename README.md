@@ -130,3 +130,12 @@ Pass `--facade-shadows` to let modeled sills, lintels, and cornices shade the su
 python render_street.py --seed 263 --heading 65 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --output trim-shadows.png
 python render_street.py --seed 269 --narrow --heading 57 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --output narrow-trim-shadows.png
 ```
+
+## Filter distant brick detail
+
+Pass `--brick-filtering` to average mortar over the projected pixel footprint on vertical brick. Nearby joints remain visible, and distant or oblique brickwork has fewer false bands. The [matched views](examples/brick-filtering.jpg) show the filtered result on the right.
+
+```sh
+python render_street.py --seed 283 --heading 56 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --output brick.png
+python render_street.py --seed 293 --narrow --heading 43 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --output narrow-brick.png
+```

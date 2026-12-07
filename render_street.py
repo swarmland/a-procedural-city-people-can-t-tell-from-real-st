@@ -16,6 +16,10 @@ WINDOW_SPAN = 1.02
 WINDOW_HEIGHT = 1.60
 REVEAL_DEPTH = 0.24
 SUN = (0.68, -0.36, 0.64)
+BRICK_COURSE = 0.073
+BRICK_WIDTH = 0.21
+MORTAR_BED = 0.006
+MORTAR_HEAD = 0.036
 
 
 def daylight_direction(azimuth, altitude):
@@ -354,22 +358,80 @@ class Camera:
         y0, y1 = max(0, math.floor(min(py))), min(self.height, math.ceil(max(py)))
         return np.s_[y0:y1, x0:x1] if x1 > x0 and y1 > y0 else None
 
+    def brick_footprint(self, rays, distance, axis):
+        # Differentiate the ray/plane intersection along each screen axis.
+        slope = rays / rays[:, axis, None]
+        dx = self.right - slope * self.right[axis]
+        dy = self.up - slope * self.up[axis]
+        span = (np.abs(dx) + np.abs(dy)) * (distance / self.focal)[:, None]
+        return tuple(
+            np.clip(span[:, coordinate], 1e-8, 1000) for coordinate in (1 - axis, 2)
+        )
+
+
+def periodic_coverage(center, span, period, duty):
+    """Average a repeating interval of length period*duty over a footprint."""
+
+    def integral(phase):
+        cell = np.floor(phase)
+        return cell * duty + np.minimum(phase - cell, duty)
+
+    left = (center - span / 2) / period
+    right = (center + span / 2) / period
+    return (integral(right) - integral(left)) / (span / period)
+
+
+def mortar_coverage(along, height, width, rise):
+    """Integrate staggered head joints and horizontal beds in wall coordinates."""
+    height_solid = (BRICK_COURSE - MORTAR_BED) / (2 * BRICK_COURSE)
+    even = periodic_coverage(height - MORTAR_BED, rise, 2 * BRICK_COURSE, height_solid)
+    odd = periodic_coverage(
+        height - MORTAR_BED - BRICK_COURSE, rise, 2 * BRICK_COURSE, height_solid
+    )
+    head_even = periodic_coverage(along, width, BRICK_WIDTH, MORTAR_HEAD)
+    head_odd = periodic_coverage(
+        along + BRICK_WIDTH / 2, width, BRICK_WIDTH, MORTAR_HEAD
+    )
+    return np.clip(1 - even * (1 - head_even) - odd * (1 - head_odd), 0, 1)
+
 
 def shade(
-    mat, points, axis, sign, half, *, shadowed=None, sun=None, trim_shadowed=None
+    mat,
+    points,
+    axis,
+    sign,
+    half,
+    *,
+    shadowed=None,
+    sun=None,
+    trim_shadowed=None,
+    brick_footprint=None,
 ):
     x, y, z = points.T
     color = np.array(mat.color)
     brightness = np.ones(len(x))
     if mat.brick:
-        row = np.floor(z / 0.073)
-        course = (y if axis == 0 else x) / 0.21 + 0.5 * (row % 2)
+        along = y if axis == 0 else x
+        row = np.floor(z / BRICK_COURSE)
+        course = along / BRICK_WIDTH + 0.5 * (row % 2)
         brick = np.floor(course)
         brightness *= 0.72 + 0.25 * np.sin(brick * 65.13 + row * 15.712) ** 2
-        mortar = ((course % 1) < 0.036) | ((z % 0.073) < 0.006)
-        color = np.where(
-            mortar[:, None], (0.38, 0.32, 0.26), brightness[:, None] * color
-        )
+        if brick_footprint is None:
+            mortar = ((course % 1) < MORTAR_HEAD) | ((z % BRICK_COURSE) < MORTAR_BED)
+            color = np.where(
+                mortar[:, None], (0.38, 0.32, 0.26), brightness[:, None] * color
+            )
+        else:
+            width, rise = brick_footprint
+            mortar = mortar_coverage(along, z, width, rise)[:, None]
+            detail = np.clip(
+                1.10 - np.maximum(width / BRICK_WIDTH, rise / BRICK_COURSE), 0, 1
+            )
+            average = 0.72 + 0.25 / 2
+            brick_tone = average + (brightness - average) * detail
+            color = (
+                mortar * (0.38, 0.32, 0.26) + (1 - mortar) * brick_tone[:, None] * color
+            )
         brightness[:] = 1
     elif mat.name == "Window glass":
         brightness *= 0.72 + 0.48 * np.clip((z + 0.4 * np.sin(y * 2)) / 7, 0, 1)
@@ -377,6 +439,9 @@ def shade(
         cell = np.floor(points * (mat.variation or 18))
         phase = cell[:, 0] * 12.9898 + cell[:, 1] * 78.233 + cell[:, 2] * 37.719
         grain = 2 * np.mod(np.sin(phase) * 43758.5453, 1) - 1
+        if brick_footprint is not None:
+            span = np.maximum(*brick_footprint) * (mat.variation or 18)
+            grain *= np.clip(1.25 - span, 0, 1)
         brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
     # Directional daylight and a soft shadow from the sunward row on the pavement.
     light = 0.76 + 0.53 * max(0, sign * (SUN if sun is None else sun)[axis])
@@ -955,6 +1020,7 @@ def render(
     sun_azimuth=None,
     sun_altitude=None,
     facade_shadows=False,
+    brick_filtering=False,
 ):
     custom_sun = daylight_direction(sun_azimuth, sun_altitude)
     sun = SUN if custom_sun is None else custom_sun
@@ -1030,6 +1096,13 @@ def render(
                         shading = {
                             **lighting,
                             "trim_shadowed": trim_shadows.mask(points, sign),
+                        }
+                    if brick_filtering and mat.brick and axis < 2:
+                        shading = {
+                            **shading,
+                            "brick_footprint": camera.brick_footprint(
+                                rays[visible], t[visible], axis
+                            ),
                         }
                     shaded = shade(mat, points, axis, sign, half, **shading)
                     if weathering is not None and mat.brick and axis < 2:
@@ -1137,6 +1210,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Cast trim shadows onto sun-facing brick",
     )
+    parser.add_argument(
+        "--brick-filtering",
+        action="store_true",
+        help="Filter mortar and brick detail using the projected pixel size",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1162,4 +1240,5 @@ if __name__ == "__main__":
         sun_azimuth=args.sun_azimuth,
         sun_altitude=args.sun_altitude,
         facade_shadows=args.facade_shadows,
+        brick_filtering=args.brick_filtering,
     )
