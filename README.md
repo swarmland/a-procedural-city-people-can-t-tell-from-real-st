@@ -452,3 +452,12 @@ Pass `--parked-bicycles` to add two parked bikes with small racks on the curb si
 python render_street.py --seed 829 --camera-along 38 --heading 79 --camera-height 1.5 --camera-pitch -6 --horizontal-fov 47 --sun-azimuth 255 --sun-altitude 43 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --output parked-bicycles.png
 python render_street.py --seed 839 --narrow --camera-sidewalk right --camera-along 20 --heading 75 --camera-height 1.5 --camera-pitch -8 --horizontal-fov 47 --sun-azimuth 75 --sun-altitude 42 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --output narrow-parked-bicycles.png
 ```
+
+## Cast bicycle shadows onto the pavement
+
+Pass `--bicycle-shadows` to include the parked bicycles and cast shadows from their wheels, frames, and racks. The [matched pavement crops](examples/bicycle-shadows.jpg) show the shadow shapes under two daylight directions.
+
+```bash
+python render_street.py --seed 829 --camera-along 38 --heading 79 --camera-height 1.5 --camera-pitch -6 --horizontal-fov 47 --sun-azimuth 255 --sun-altitude 43 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --soft-roof-shadows --bicycle-shadows --output bicycle-shadows.png
+python render_street.py --seed 839 --narrow --camera-sidewalk right --camera-along 20 --heading 75 --camera-height 1.5 --camera-pitch -8 --horizontal-fov 47 --sun-azimuth 75 --sun-altitude 42 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --soft-roof-shadows --bicycle-shadows --output narrow-bicycle-shadows.png
+```
