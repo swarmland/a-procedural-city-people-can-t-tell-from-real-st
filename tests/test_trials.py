@@ -3,6 +3,7 @@ import struct
 import tempfile
 import unittest
 import zlib
+from contextlib import closing
 from pathlib import Path
 
 from app import create_app, load_corpus
@@ -79,7 +80,7 @@ class TrialServiceTest(unittest.TestCase):
         self.assertEqual(restarted.get("/results").json["accuracy"], 0.5)
         clean = create_app(self.root, self.root / "public.sqlite").test_client()
         self.assertEqual(clean.get("/results").json["sessions"], 0)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(
                 db.execute("SELECT count(DISTINCT asset) FROM trials").fetchone()[0], 10
             )
