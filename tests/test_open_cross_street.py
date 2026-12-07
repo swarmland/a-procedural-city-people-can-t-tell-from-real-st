@@ -1,5 +1,7 @@
 import unittest
 
+import numpy as np
+
 from render_street import (
     CROSS_STREET_FAR,
     CROSS_STREET_NEAR,
@@ -51,3 +53,60 @@ class OpenCrossStreetTest(unittest.TestCase):
                     for low, high in RoofShadows(opened).masses
                 }
                 self.assertTrue(set(far_masonry) <= shadow_masses)
+
+    def test_second_block_openings_attach_to_both_frontage_orientations(self):
+        for narrow in (False, True):
+            half, block = build(458, narrow, open_cross_street=True)
+            fascia = half + 2.35
+            front = CROSS_STREET_FAR + 2.35
+            walls = [
+                (low, high)
+                for low, high, mat in block.boxes
+                if mat.brick and low[1] >= front - 1e-8
+            ]
+            walk = [
+                (low, high)
+                for low, high, mat in block.boxes
+                if mat.name == "Sidewalk slabs" and low[1] >= CROSS_STREET_FAR
+            ]
+            orientations = set()
+            thresholds = 0
+            for low, high, mat in block.boxes:
+                if mat.name not in {
+                    "Distant glazing",
+                    "Distant window frame",
+                    "Distant door",
+                    "Distant threshold",
+                }:
+                    continue
+                attached = []
+                for wall_low, wall_high in walls:
+                    if low[2] < wall_low[2] or high[2] > wall_high[2]:
+                        continue
+                    for axis in (0, 1):
+                        along = 1 - axis
+                        face = front if axis == 1 else fascia
+                        if not (
+                            wall_low[along] <= low[along]
+                            and high[along] <= wall_high[along]
+                        ):
+                            continue
+                        for wall_face in (wall_low[axis], wall_high[axis]):
+                            if np.isclose(abs(wall_face), face) and (
+                                low[axis] - 0.12 <= wall_face <= high[axis] + 0.12
+                            ):
+                                attached.append(axis)
+                self.assertEqual(len(attached), 1, (mat.name, low, high))
+                orientations.update(attached)
+                if mat.name == "Distant threshold":
+                    thresholds += 1
+                    self.assertTrue(
+                        any(
+                            np.all(walk_low[:2] - 1e-9 <= low[:2])
+                            and np.all(high[:2] <= walk_high[:2] + 1e-9)
+                            and low[2] == walk_high[2]
+                            for walk_low, walk_high in walk
+                        )
+                    )
+            self.assertEqual(orientations, {0, 1})
+            self.assertGreater(thresholds, 15)
