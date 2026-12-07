@@ -78,3 +78,31 @@ docker run --rm --network none --entrypoint python \
 ```
 
 Publish the pooled correct / trial counts, both per-class denominators, completed sessions, the corpus version and recruitment context. Invitation use restricts admission to recruited volunteers. The study operator verifies recruitment and tracks any known repeat participation.
+
+## Run the static GitHub Pages study
+
+The Pages cohort uses a separate frozen deck. Build it from the normalized corpus with `python build_pages.py CORPUS PUBLIC PRIVATE`, using new, disjoint directories. Publish only `PUBLIC` to the Pages source branch. Keep the answer file and private decryption key in `PRIVATE` out of Git and public logs, including after publication of the score.
+
+Select an enrollment cutoff before scoring. Ask first-time volunteers to complete the ten trials without looking up the images. Participants submit one encrypted GitHub issue each. The issue author is public. Treat the submissions as a self-selected volunteer sample and report the account-based deduplication and possible repeat participation.
+
+At cutoff, archive the project issue data in the private study folder. GitHub's `lastEditedAt` field records edits separately from routine issue activity. Select the numbers of genuine, eligible submissions while the ballots are still encrypted. Use one ballot per account and require both submission and any ballot edits to precede the deadline. If a fresh snapshot shows a later edit, use an archived copy captured at cutoff or leave that issue out. Save the selected issue numbers as a JSON array of integers. No participant names, issue identifiers or individual guesses belong in the published score.
+
+```sh
+umask 077
+gh api graphql --paginate --slurp -f query='query($endCursor:String) {
+  repository(owner:"swarmland",name:"a-procedural-city-people-can-t-tell-from-real-st") {
+    issues(first:100,after:$endCursor,states:[OPEN,CLOSED]) {
+      pageInfo { hasNextPage endCursor }
+      nodes { number title body createdAt lastEditedAt author { __typename ... on User { databaseId } } }
+    }
+  }
+}' > "$PRIVATE/github-issues.json"
+jq -e '[.[] | .data.repository.issues.nodes[] | {
+  number, title, body, created_at: .createdAt, last_edited_at: .lastEditedAt,
+  user: {type: .author.__typename, id: .author.databaseId}
+}]' "$PRIVATE/github-issues.json" > "$PRIVATE/issues.json"
+python score_pages_ballots.py "$PRIVATE" "$PRIVATE/issues.json" "$PRIVATE/accepted.json" \
+  --cutoff 2026-12-14T23:59:00Z --context "$RECRUITMENT_AND_COLLECTION_DATES"
+```
+
+Publish the corpus version, completed-session count, total and per-class correct / trial counts, and recruitment context. With no eligible completed submissions, leave the starting score pending. The static page gives the same experience for both classes. Public access makes intentional source lookup possible, so the comparison relies on participants following the instructions.

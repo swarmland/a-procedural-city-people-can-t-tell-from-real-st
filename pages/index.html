@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Street study · Philadelphia</title>
+  <link rel="stylesheet" href="./study.css">
+  <script type="module" src="./study.js"></script>
+</head>
+<body>
+<header>Street study <span>Philadelphia</span></header>
+<main>
+  <section id="intro">
+    <h1>Can you tell which streets are real?</h1>
+    <p>Classify ten street views as photographs or generated images. Make one choice per image using your first impression. You can reload the same tab to resume.</p>
+    <p>Join if this is your first attempt and you have not seen the labeled study images. Please avoid looking up the scenes or reading other submissions before you finish.</p>
+    <p>First cohort closes <time datetime="2026-12-14T23:59:00Z">December 14, 2026 at 23:59 UTC</time>.</p>
+    <p>Submitting takes a GitHub account. Your username and encrypted ballot will appear in a public issue. The study team will decrypt the ballots and publish aggregate counts. Leave out personal details.</p>
+    <label><input type="checkbox" id="eligible" disabled> I’m eligible and I agree to submit one ballot.</label>
+    <button id="begin" type="button" disabled>Begin ten trials</button>
+  </section>
+  <section id="trial" hidden>
+    <p id="progress" role="status"></p>
+    <h1>Photograph or generated?</h1>
+    <img id="view" width="960" height="540" alt="Street view for this trial">
+    <div class="choices"><button data-choice="1">Photograph</button><button data-choice="0">Generated</button></div>
+  </section>
+  <section id="finish" hidden>
+    <h1 tabindex="-1">Submit your ballot</h1>
+    <p>Your ten answers are sealed. Open GitHub and select <strong>Create</strong> to submit the prefilled issue. Keep the title and encrypted text intact.</p>
+    <a id="submit" class="button" target="_blank" rel="noopener">Open GitHub to submit</a>
+    <p id="version"></p>
+  </section>
+  <p id="error" role="alert"></p>
+  <noscript>This study needs JavaScript to display the images and encrypt your ballot.</noscript>
+</main>
+</body>
+</html>
