@@ -1,0 +1,70 @@
+name: ARM64 corpus parity
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/corpus-parity.yml'
+      - 'prepare_corpus.py'
+      - 'render_street.py'
+      - 'reference/philadelphia/**'
+      - 'requirements.txt'
+      - 'tests/test_plane_shading.py'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-corpus:
+    name: Build corpus on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04-arm, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.15'
+          architecture: arm64
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -p test_plane_shading.py -v
+      - run: python prepare_corpus.py corpus
+      - name: Record normalized PNG fingerprints
+        run: |
+          python - <<'PY' > fingerprints.txt
+          import hashlib
+          from pathlib import Path
+
+          root = Path("corpus")
+          for label in ("generated", "photo"):
+              images = sorted((root / label).glob("*.png"))
+              if len(images) != 5:
+                  raise ValueError(f"Expected five {label} images, got {len(images)}")
+              for image in images:
+                  digest = hashlib.sha256(image.read_bytes()).hexdigest()
+                  print(f"{digest}  {image.relative_to(root).as_posix()}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fingerprints-${{ matrix.os }}
+          path: fingerprints.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  compare-corpus:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    needs: build-corpus
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: fingerprints
+      - name: Compare all ten files
+        run: |
+          diff -u fingerprints/fingerprints-ubuntu-24.04-arm/fingerprints.txt \
+                  fingerprints/fingerprints-macos-15/fingerprints.txt
