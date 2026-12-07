@@ -444,6 +444,15 @@ python render_street.py --seed 812 --heading 32 --camera-along 116 --camera-heig
 python render_street.py --seed 813 --narrow --camera-sidewalk right --heading 27 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --corner-storefront --output narrow-corner-market.png
 ```
 
+## Add a cloth awning over the corner market
+
+Pass `--market-awning` to add the corner storefront and a sloped striped awning. The [matched market crops](examples/market-awning.jpg) show the awning and the fascia beneath it.
+
+```bash
+python render_street.py --seed 812 --heading 32 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --market-awning --output market-awning.png
+python render_street.py --seed 813 --narrow --camera-sidewalk right --heading 27 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --market-awning --output narrow-market-awning.png
+```
+
 ## Park bicycles by the curb
 
 Pass `--parked-bicycles` to add two parked bikes with small racks on the curb side of the sidewalk. The [matched views](examples/parked-bicycles.jpg) show the racks, tires, and clear paths around them.
