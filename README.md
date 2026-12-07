@@ -588,6 +588,15 @@ python render_street.py --seed 829 --camera-along 38 --heading 79 --camera-heigh
 python render_street.py --seed 839 --narrow --camera-sidewalk right --camera-along 20 --heading 75 --camera-height 1.5 --camera-pitch -8 --horizontal-fov 47 --sun-azimuth 75 --sun-altitude 42 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --output narrow-parked-bicycles.png
 ```
 
+## Place curbside fire hydrants
+
+Pass `--curb-hydrants` for small painted castings on level sidewalk beside the curb. The [matched sidewalk crops](examples/curb-hydrants.jpg) show the hydrants on the right.
+
+```bash
+python render_street.py --seed 1471 --camera-sidewalk left --camera-along 31.10 --heading 9 --camera-height 1.47 --camera-pitch -13 --horizontal-fov 73 --sun-azimuth 105 --sun-altitude 41 --detailed-street --glazing --clustered-foliage --parked-bicycles --street-lamps --utility-drops --curb-ramps --curb-hydrants --output standard-curb-hydrants.png
+python render_street.py --seed 1481 --narrow --camera-sidewalk right --camera-along 57.10 --heading 9 --camera-height 1.47 --camera-pitch -13 --horizontal-fov 73 --sun-azimuth 250 --sun-altitude 39 --detailed-street --glazing --clustered-foliage --parked-bicycles --street-lamps --utility-drops --curb-ramps --curb-hydrants --output narrow-curb-hydrants.png
+```
+
 ## Cast bicycle shadows onto the pavement
 
 Pass `--bicycle-shadows` to include the parked bicycles and cast shadows from their wheels, frames, and racks. The [matched pavement crops](examples/bicycle-shadows.jpg) show the shadow shapes under two daylight directions.

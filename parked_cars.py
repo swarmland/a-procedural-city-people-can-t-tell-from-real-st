@@ -387,37 +387,42 @@ class ParkedCars:
         return np.uint8(shaded * brightness[:, None])
 
     def draw(self, camera, frame, depth, sky=None):
-        for triangle, rgb in self.triangles:
-            rect = camera.bounds(triangle.min(axis=0), triangle.max(axis=0))
-            if rect is None:
-                continue
-            rays = camera.rays[rect]
-            origin = triangle[0]
-            a, b = triangle[1:] - origin
-            normal = np.cross(a, b)
-            denom = rays @ normal
-            t = np.divide(
-                (origin - camera.eye) @ normal,
-                denom,
-                out=np.zeros_like(denom),
-                where=abs(denom) > 1e-12,
+        draw_mesh(self.triangles, camera, frame, depth, self.sun, sky)
+
+
+def draw_mesh(triangles, camera, frame, depth, sun, sky=None):
+    """Depth-test colored world triangles, with optional reflective car glass."""
+    for triangle, rgb in triangles:
+        rect = camera.bounds(triangle.min(axis=0), triangle.max(axis=0))
+        if rect is None:
+            continue
+        rays = camera.rays[rect]
+        origin = triangle[0]
+        a, b = triangle[1:] - origin
+        normal = np.cross(a, b)
+        denom = rays @ normal
+        t = np.divide(
+            (origin - camera.eye) @ normal,
+            denom,
+            out=np.zeros_like(denom),
+            where=abs(denom) > 1e-12,
+        )
+        pixels = (t > 0.01) & (t < depth[rect])
+        if not pixels.any():
+            continue
+        offset = camera.eye + t[pixels, None] * rays[pixels] - origin
+        aa, bb, ab = a @ a, b @ b, a @ b
+        scale = aa * bb - ab**2
+        u = ((offset @ a) * bb - (offset @ b) * ab) / scale
+        v = ((offset @ b) * aa - (offset @ a) * ab) / scale
+        pixels[pixels] = (u >= 0) & (v >= 0) & (u + v <= 1)
+        normal_length = np.linalg.norm(normal)
+        daylight = 0.73 + 0.33 * max(0, (normal @ sun) / normal_length)
+        shaded = np.array(rgb) * daylight
+        if sky is not None and rgb == CABIN_GLASS:
+            frame[rect][pixels] = cabin_reflection(
+                rays[pixels], normal / normal_length, shaded, sky
             )
-            pixels = (t > 0.01) & (t < depth[rect])
-            if not pixels.any():
-                continue
-            offset = camera.eye + t[pixels, None] * rays[pixels] - origin
-            aa, bb, ab = a @ a, b @ b, a @ b
-            scale = aa * bb - ab**2
-            u = ((offset @ a) * bb - (offset @ b) * ab) / scale
-            v = ((offset @ b) * aa - (offset @ a) * ab) / scale
-            pixels[pixels] = (u >= 0) & (v >= 0) & (u + v <= 1)
-            normal_length = np.linalg.norm(normal)
-            daylight = 0.73 + 0.33 * max(0, (normal @ self.sun) / normal_length)
-            shaded = np.array(rgb) * daylight
-            if sky is not None and rgb == CABIN_GLASS:
-                frame[rect][pixels] = cabin_reflection(
-                    rays[pixels], normal / normal_length, shaded, sky
-                )
-            else:
-                frame[rect][pixels] = np.uint8(np.clip(shaded, 0, 255))
-            depth[rect][pixels] = t[pixels]
+        else:
+            frame[rect][pixels] = np.uint8(np.clip(shaded, 0, 255))
+        depth[rect][pixels] = t[pixels]
