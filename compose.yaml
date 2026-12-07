@@ -1,0 +1,50 @@
+services:
+  study:
+    image: ${COMPOSE_PROJECT_NAME}-study:local
+    build: .
+    command: ["--secure-cookie", "--invite-only"]
+    restart: unless-stopped
+    networks: [backend]
+    volumes:
+      - study-results:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/results', timeout=2).close()"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+  proxy:
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    depends_on:
+      study:
+        condition: service_healthy
+    environment:
+      STUDY_DOMAIN: ${STUDY_DOMAIN:?Set STUDY_DOMAIN to the study hostname}
+    ports:
+      - "${STUDY_BIND_IP:-0.0.0.0}:80:80"
+      - "${STUDY_BIND_IP:-0.0.0.0}:443:443"
+    networks: [edge, backend]
+    volumes:
+      - ./deployment/Caddyfile:/etc/caddy/Caddyfile:ro
+      - proxy-data:/data
+      - proxy-config:/config
+
+  export:
+    profiles: [report]
+    image: ${COMPOSE_PROJECT_NAME}-study:local
+    entrypoint: ["python", "study_results.py"]
+    network_mode: none
+    volumes:
+      - study-results:/data:ro
+
+networks:
+  backend:
+    internal: true
+  edge: {}
+
+volumes:
+  study-results: {}
+  proxy-data: {}
+  proxy-config: {}

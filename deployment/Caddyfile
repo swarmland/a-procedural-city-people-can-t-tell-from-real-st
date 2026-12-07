@@ -1,0 +1,8 @@
+{
+	admin off
+	skip_install_trust
+}
+
+{$STUDY_DOMAIN} {
+	reverse_proxy study:8080
+}
