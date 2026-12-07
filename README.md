@@ -344,3 +344,12 @@ Pass `--second-block-trees` to open the far intersection and add three trees on 
 python render_street.py --seed 593 --heading 8 --camera-along 116 --camera-height 1.7 --camera-pitch 1 --horizontal-fov 48 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --curb-ramps --curb-drains --soft-roof-shadows --leaf-on-trees --second-block-trees --output second-block-trees.png
 python render_street.py --seed 599 --narrow --heading 8 --camera-sidewalk right --camera-along 116 --camera-height 1.7 --camera-pitch 1 --horizontal-fov 48 --sun-azimuth 68 --sun-altitude 44 --detailed-street --marked-crosswalks --street-signs --curb-ramps --curb-drains --soft-roof-shadows --second-block-trees --output narrow-second-block-trees.png
 ```
+
+## Add daylight streetlights
+
+Pass `--street-lamps` to add the utility line with unlit fixtures on alternating poles. The [matched views](examples/street-lamps.jpg) show the pole brackets, arms and housings on the right.
+
+```bash
+python render_street.py --seed 607 --heading 34 --camera-along 4 --camera-height 1.67 --camera-pitch 7 --horizontal-fov 63 --sun-azimuth 230 --sun-altitude 48 --detailed-street --leaf-on-trees --street-lamps --output street-lamps.png
+python render_street.py --seed 617 --narrow --heading 26 --camera-along -4 --camera-sidewalk right --camera-height 1.67 --camera-pitch 7 --horizontal-fov 63 --sun-azimuth 80 --sun-altitude 47 --detailed-street --leaf-on-trees --street-lamps --output narrow-street-lamps.png
+```

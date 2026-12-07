@@ -1668,8 +1668,9 @@ class StreetUtilities:
 
     pole_width = 0.20
     cable_radius = 0.016
+    lamp_arm_radius = 0.036
 
-    def __init__(self, seed, half, block):
+    def __init__(self, seed, half, block, *, lamps=False):
         rng = random.Random(f"street-utilities:{seed}")
         side = rng.choice((-1, 1))
         self.side = side
@@ -1699,7 +1700,28 @@ class StreetUtilities:
             for offset in (-0.24, 0.24):
                 self.cables.append(center + np.array((offset, 0, 0)))
 
-    def draw(self, camera, frame, depth):
+        self.lamp_arms = []
+        if lamps:
+            self.add_lamps(block)
+
+    def add_lamps(self, block):
+        steel = Material("Lamp housing", (0.22, 0.23, 0.23), 10)
+        seam = Material("Lamp rim", (0.11, 0.12, 0.12))
+        lens = Material("Lamp lens", (0.38, 0.37, 0.33))
+        for x, y, top in self.poles[1::2]:
+            start = np.array((x - self.side * 0.10, y, top - 0.96))
+            elbow = np.array((x - self.side * 0.67, y, top - 0.67))
+            tip = np.array((x - self.side * 1.53, y, top - 0.60))
+            self.lamp_arms.extend(((start, elbow), (elbow, tip)))
+            block.box(steel, start[0], y, start[2] - 0.17, 0.09, 0.14, 0.33)
+            head = tip[0] - self.side * 0.12
+            block.box(steel, head, y, tip[2] - 0.038, 0.53, 0.24, 0.14)
+            block.box(seam, head, y, tip[2] - 0.070, 0.51, 0.22, 0.032)
+            block.box(
+                lens, head - self.side * 0.036, y, tip[2] - 0.090, 0.39, 0.16, 0.020
+            )
+
+    def draw(self, camera, frame, depth, sun=SUN):
         for cable in self.cables:
             for start, end in pairwise(cable):
                 hit = segment_hit(camera, depth, start, end, self.cable_radius)
@@ -1707,6 +1729,15 @@ class StreetUtilities:
                     rect, visible, t, _ = hit
                     frame[rect][visible] = (54, 49, 44)
                     depth[rect][visible] = t[visible]
+        for start, end in self.lamp_arms:
+            hit = segment_hit(camera, depth, start, end, self.lamp_arm_radius)
+            if hit is not None:
+                rect, visible, t, gap = hit
+                normal = -gap[visible]
+                normal /= np.maximum(np.linalg.norm(normal, axis=1), 1e-8)[:, None]
+                light = 0.70 + 0.30 * np.maximum(0, normal @ sun)[:, None]
+                frame[rect][visible] = np.asarray((125, 130, 131)) * light
+                depth[rect][visible] = t[visible]
 
 
 class StreetTrees:
@@ -1926,6 +1957,7 @@ def render(
     soft_roof_shadows=False,
     varied_stoops=False,
     street_utilities=False,
+    street_lamps=False,
     masonry_weathering=False,
     recessed_windows=False,
     leaf_off_trees=False,
@@ -1988,7 +2020,11 @@ def render(
         along=camera_along,
         sidewalk=camera_sidewalk,
     )
-    utilities = StreetUtilities(seed, half, block) if street_utilities else None
+    utilities = (
+        StreetUtilities(seed, half, block, lamps=street_lamps)
+        if street_utilities or street_lamps
+        else None
+    )
     signs = StreetSigns(seed, half, block) if street_signs else None
     first_block_trees = leaf_off_trees or leaf_on_trees
     trees = None
@@ -2157,7 +2193,7 @@ def render(
     if cars is not None:
         cars.draw(camera, frame, depth)
     if utilities is not None:
-        utilities.draw(camera, frame, depth)
+        utilities.draw(camera, frame, depth, sun)
     if trees is not None:
         trees.draw(camera, frame, depth)
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -2200,6 +2236,11 @@ if __name__ == "__main__":
         "--street-utilities",
         action="store_true",
         help="Place seeded curbside poles and overhead cables",
+    )
+    parser.add_argument(
+        "--street-lamps",
+        action="store_true",
+        help="Add unlit streetlights to alternate utility poles",
     )
     parser.add_argument(
         "--masonry-weathering",
@@ -2392,6 +2433,7 @@ if __name__ == "__main__":
         soft_roof_shadows=args.soft_roof_shadows,
         varied_stoops=args.varied_stoops,
         street_utilities=args.street_utilities,
+        street_lamps=args.street_lamps,
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
         leaf_off_trees=args.leaf_off_trees,
