@@ -6,7 +6,10 @@ const deck = await fetch('./deck.json').then(response => {
   return response.json();
 }).catch(error => { byId('error').textContent = error.message; });
 
-if (deck) {
+const cutoff = Date.parse(document.querySelector('time').dateTime);
+if (Date.now() >= cutoff) {
+  byId('error').textContent = 'The first cohort has closed.';
+} else if (deck) {
   const order = deck.images.map((_, index) => index);
   for (let i = order.length - 1; i > 0; i--) {
     const sample = new Uint32Array(1);
@@ -31,6 +34,11 @@ if (deck) {
   }
 
   async function seal() {
+    if (Date.now() >= cutoff) {
+      byId('trial').hidden = true;
+      byId('error').textContent = 'The first cohort has closed.';
+      return;
+    }
     const encodedKey = deck.publicKey.replace(/-----[^-]+-----|\s/g, '');
     const key = await crypto.subtle.importKey(
       'spki', Uint8Array.from(atob(encodedKey), ch => ch.charCodeAt(0)),
