@@ -8,7 +8,7 @@ from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFont
 
 STOREY_HEIGHT = 2.85
 WINDOW_SILL = 1.01
@@ -1242,6 +1242,57 @@ class CrosswalkPaint:
         return painted
 
 
+class StreetSigns:
+    """Two-sided street names above the sidewalk at the far crossing."""
+
+    def __init__(self, seed, half, block):
+        rng = random.Random(f"street-signs:{seed}")
+        self.names = (
+            rng.choice(("LINDEN ST", "MERCER ST", "FIELD ST", "CEDAR ST")),
+            rng.choice(("VINE AVE", "WILLOW AVE", "ASH AVE", "HARBOR AVE")),
+        )
+        font = ImageFont.load_default(size=24)
+        plates = []
+        self.labels = {}
+        for axis, name in enumerate(self.names):
+            plate = Material(f"Street sign {name}", (0.074, 0.252, 0.143))
+            bitmap = Image.new("L", (176, 52))
+            draw = ImageDraw.Draw(bitmap)
+            draw.rectangle((5, 5, 170, 46), outline=225, width=2)
+            draw.text((88, 26), name, fill=255, font=font, anchor="mm")
+            self.labels[plate.name] = (axis, np.asarray(bitmap).T / 255)
+            plates.append(plate)
+
+        pole = Material("Street sign post", (0.34, 0.34, 0.31), 12)
+        for x, y in (
+            (-(half + 0.63), CROSS_STREET_NEAR - 0.67),
+            (half + 0.63, CROSS_STREET_FAR + 0.74),
+        ):
+            block.box(pole, x, y, 0.14, 0.09, 0.09, 2.39)
+            block.box(pole, x, y, 2.53, 0.035, 0.035, 0.57)
+            block.box(plates[0], x, y, 2.83, 0.048, 1.02, 0.27)
+            block.box(plates[1], x, y, 2.53, 1.02, 0.048, 0.27)
+
+    def color(self, shaded, points, material, low, high, axis, sign):
+        label = self.labels.get(material.name)
+        if label is None or axis != label[0]:
+            return shaded
+        bitmap = label[1]
+        horizontal = 1 - axis
+        across = (points[:, horizontal] - low[horizontal]) / (
+            high[horizontal] - low[horizontal]
+        )
+        rightward = sign if axis == 0 else -sign
+        if rightward < 0:
+            across = 1 - across
+        vertical = (high[2] - points[:, 2]) / (high[2] - low[2])
+        opacity = sample_field(
+            bitmap, across * (bitmap.shape[0] - 1), vertical * (bitmap.shape[1] - 1)
+        )[:, None]
+        text = np.minimum(236, 1.6 * np.max(shaded, axis=1, keepdims=True) + 38)
+        return np.uint8(shaded + opacity * (text - shaded))
+
+
 class RoofShadows:
     """Trace sun rays from visible pavement into buildings and utility poles."""
 
@@ -1259,6 +1310,7 @@ class RoofShadows:
             (low, high)
             for low, high, mat in block.boxes
             if mat.name in ("Utility timber", "Garden retaining wall")
+            or mat.name.startswith("Street sign ")
         )
         self.masses.extend(extra_masses)
 
@@ -1658,6 +1710,7 @@ def render(
     open_cross_street=False,
     garden_shrubs=False,
     marked_crosswalks=False,
+    street_signs=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1676,7 +1729,7 @@ def render(
         door_details=door_details,
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
-        open_cross_street=open_cross_street or marked_crosswalks,
+        open_cross_street=open_cross_street or marked_crosswalks or street_signs,
         garden_shrubs=garden_shrubs,
     )
     camera = Camera(
@@ -1688,6 +1741,7 @@ def render(
         along=camera_along,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
+    signs = StreetSigns(seed, half, block) if street_signs else None
     trees = (
         StreetTrees(seed, half, block, utilities, sun, leaf_on=leaf_on_trees)
         if leaf_off_trees or leaf_on_trees
@@ -1784,6 +1838,8 @@ def render(
                             ),
                         }
                     shaded = shade(mat, points, axis, sign, half, **shading)
+                    if signs is not None:
+                        shaded = signs.color(shaded, points, mat, low, high, axis, sign)
                     if weathering is not None and mat.brick and axis < 2:
                         shaded = weathering.color(shaded, points, axis)
                     if (
@@ -1998,6 +2054,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Add a light spring canopy to the street trees",
     )
+    parser.add_argument(
+        "--street-signs",
+        action="store_true",
+        help="Add paired street names at the far crossing",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -2044,6 +2105,7 @@ if __name__ == "__main__":
         open_cross_street=args.open_cross_street,
         garden_shrubs=args.garden_shrubs,
         marked_crosswalks=args.marked_crosswalks,
+        street_signs=args.street_signs,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,

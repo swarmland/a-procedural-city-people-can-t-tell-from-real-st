@@ -279,3 +279,12 @@ Pass `--leaf-on-trees` to add light foliage to the existing street trees. The cl
 python render_street.py --seed 177 --heading 31 --sun-azimuth 72 --sun-altitude 37 --camera-height 1.70 --camera-pitch 7 --horizontal-fov 69 --detailed-street --garden-shrubs --leaf-on-trees --output spring-street.png
 python render_street.py --seed 179 --narrow --heading 37 --sun-azimuth 72 --sun-altitude 48 --camera-height 1.70 --camera-pitch 7 --horizontal-fov 69 --detailed-street --garden-shrubs --leaf-on-trees --output narrow-spring-street.png
 ```
+
+## Add street names at the crossing
+
+Pass `--street-signs` to add two sidewalk posts with seeded street-name plates. The [matched views](examples/street-signs.jpg) show the signs on the right.
+
+```sh
+python render_street.py --seed 458 --heading 7 --camera-along 116 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --output street-signs.png
+python render_street.py --seed 468 --narrow --heading 8 --camera-along 115 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --output narrow-street-signs.png
+```
