@@ -16,6 +16,23 @@ python -m unittest discover -s tests
 
 The [example frames](examples/) include seeds 17 and 29 and the narrow variant of seed 17. They show a starting geometry baseline. Windows, pavement and distant buildings are simplified. Human blind-test scores are still to come.
 
+## Render a detailed preview
+
+Pass `--detailed-street` to combine the effects below. Set the street width, viewpoint and daylight with the usual options.
+
+```sh
+python render_street.py --seed 443 --heading 74 --sun-azimuth 248 --sun-altitude 43 --detailed-street --output detailed.png
+```
+
+The preset is equivalent to these flags:
+
+```text
+--glazing --road-repairs --roof-shadows --varied-stoops --street-utilities
+--masonry-weathering --recessed-windows --leaf-off-trees --front-gardens
+--varied-cars --facade-shadows --brick-filtering --sidewalk-slabs --door-details
+--varied-rooflines --directional-clouds --stoop-railings --window-shades
+```
+
 ## Prepare the blind-test corpus
 
 Run `python prepare_corpus.py /path/to/new/corpus` in the renderer environment. It renders five seeds and normalizes both image classes to 960 × 540 RGB PNGs of equal byte length. The output is built in a temporary staging directory. Supply a new destination for each revision. Source records, credit and reuse terms are in the [photograph manifest](reference/philadelphia/README.md).
