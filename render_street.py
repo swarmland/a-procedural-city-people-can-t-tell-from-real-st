@@ -2325,6 +2325,66 @@ class StreetSigns:
         return np.uint8(shaded + opacity * (text - shaded))
 
 
+class StopSigns:
+    """Two octagonal plates facing the main street approaches."""
+
+    radius = 0.285
+
+    def __init__(self, half, block):
+        post = Material("Street sign stop post", (0.30, 0.31, 0.29), 13)
+        self.faces = []
+        for x, y, toward in (
+            (half + 0.43, CROSS_STREET_NEAR - 1.85, -1),
+            (-half - 0.43, CROSS_STREET_FAR + 1.85, 1),
+        ):
+            block.box(post, x, y, 0.14, 0.068, 0.068, 2.34)
+            back, front = sorted((y + toward * 0.025, y + toward * 0.046))
+            low = np.array((x - self.radius, back, 2.32 - self.radius))
+            high = np.array((x + self.radius, front, 2.32 + self.radius))
+            self.faces.append((toward, low, high))
+
+        bitmap = Image.new("L", (144, 144))
+        font = ImageFont.load_default(size=43)
+        ImageDraw.Draw(bitmap).text(
+            (72, 72), "STOP", fill=255, font=font, anchor="mm", stroke_width=1
+        )
+        self.label = np.asarray(bitmap).T / 255
+
+    @staticmethod
+    def octagon(x, z, radius):
+        return (np.maximum(abs(x), abs(z)) <= radius) & (
+            abs(x) + abs(z) <= math.sqrt(2) * radius
+        )
+
+    def draw(self, camera, frame, depth, sun):
+        for toward, low, high in self.faces:
+            rect = camera.bounds(low, high)
+            if rect is None:
+                continue
+            center = (low + high) / 2
+            sign = -1 if camera.eye[1] < center[1] else 1
+            plane = low[1] if sign < 0 else high[1]
+            rays = camera.rays[rect]
+            with np.errstate(divide="ignore", invalid="ignore"):
+                t = (plane - camera.eye[1]) / rays[..., 1]
+                x = camera.eye[0] - center[0] + t * rays[..., 0]
+                z = camera.eye[2] - center[2] + t * rays[..., 2]
+            visible = (t > 0.01) & (t < depth[rect]) & self.octagon(x, z, self.radius)
+            if not visible.any():
+                continue
+            light = 0.78 + 0.22 * max(0, sign * sun[1])
+            if sign == toward:
+                interior = self.octagon(x[visible], z[visible], self.radius - 0.018)
+                paint = np.where(interior[:, None], (181, 40, 35), (227, 224, 214))
+                points = camera.eye + t[visible, None] * rays[visible]
+                text = face_label_opacity(points, self.label, low, high, 1, sign)
+                color = paint + text * (np.array((233, 230, 219)) - paint)
+            else:
+                color = np.array((139, 147, 146))
+            frame[rect][visible] = np.uint8(np.rint(light * color))
+            depth[rect][visible] = t[visible]
+
+
 class RoofShadows:
     """Trace sun rays from visible pavement into buildings and utility poles."""
 
@@ -3159,6 +3219,7 @@ def render(
     garden_fences=False,
     marked_crosswalks=False,
     street_signs=False,
+    stop_signs=False,
     curb_ramps=False,
     curb_drains=False,
     door_numbers=False,
@@ -3193,6 +3254,7 @@ def render(
         open_cross_street=open_cross_street
         or marked_crosswalks
         or street_signs
+        or stop_signs
         or curb_drains
         or second_block_trees,
         garden_shrubs=garden_shrubs,
@@ -3258,6 +3320,7 @@ def render(
             side_mirrors=side_mirrors,
             wheel_hubs=wheel_hubs,
         )
+    stops = StopSigns(half, block) if stop_signs else None
     shadows = (
         RoofShadows(
             block,
@@ -3521,6 +3584,8 @@ def render(
         bicycles.draw(camera, frame, depth, sun)
     if utilities is not None:
         utilities.draw(camera, frame, depth, sun)
+    if stops is not None:
+        stops.draw(camera, frame, depth, sun)
     if trees is not None:
         trees.draw(camera, frame, depth, bark=tree_bark)
     if daylight_haze:
@@ -3846,6 +3911,11 @@ if __name__ == "__main__":
         help="Add paired street names at the far crossing",
     )
     parser.add_argument(
+        "--stop-signs",
+        action="store_true",
+        help="Open the far crossing and add stop signs facing both main street approaches",
+    )
+    parser.add_argument(
         "--curb-ramps",
         action="store_true",
         help="Slope four sidewalk ends down to the open far crossing",
@@ -3946,6 +4016,7 @@ if __name__ == "__main__":
         garden_fences=args.garden_fences,
         marked_crosswalks=args.marked_crosswalks,
         street_signs=args.street_signs,
+        stop_signs=args.stop_signs,
         curb_ramps=args.curb_ramps,
         curb_drains=args.curb_drains,
         door_numbers=args.door_numbers,

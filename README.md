@@ -327,6 +327,15 @@ python render_street.py --seed 458 --heading 7 --camera-along 116 --camera-heigh
 python render_street.py --seed 468 --narrow --heading 8 --camera-along 115 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --output narrow-street-signs.png
 ```
 
+## Add stop signs at the far crossing
+
+Pass `--stop-signs` to open the crossing and add two grounded stop signs facing the main street approaches. The [matched crossing crops](examples/corner-stop-signs.jpg) show the nearer red face and the far sign's metal back.
+
+```bash
+python render_street.py --seed 1451 --camera-sidewalk right --camera-along 116 --heading 12 --camera-height 1.65 --camera-pitch 4 --horizontal-fov 46 --sun-azimuth 165 --sun-altitude 42 --detailed-street --street-signs --curb-ramps --marked-crosswalks --street-lamps --utility-drops --stop-signs --output standard-stop-signs.png
+python render_street.py --seed 1459 --narrow --camera-sidewalk right --camera-along 116 --heading 10 --camera-height 1.65 --camera-pitch 4 --horizontal-fov 46 --sun-azimuth 165 --sun-altitude 37 --detailed-street --street-signs --curb-ramps --marked-crosswalks --street-lamps --utility-drops --stop-signs --output narrow-stop-signs.png
+```
+
 ## View the street from either sidewalk
 
 The sidewalk position changes the viewpoint while the seeded street and daylight retain their world coordinates.
