@@ -184,6 +184,15 @@ python render_street.py --seed 331 --heading 79 --road-repairs --glazing --roof-
 python render_street.py --seed 347 --narrow --heading 63 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --output narrow-doors.png
 ```
 
+## Add divided glass above rowhouse doors
+
+Pass `--door-transoms` for small divided panes above selected rowhouse doors. The [matched entrance crops](examples/door-transoms.jpg) show the transoms on the right.
+
+```bash
+python render_street.py --seed 1300 --camera-sidewalk left --camera-along 17.04 --heading -29.5 --camera-height 1.66 --camera-pitch 8 --horizontal-fov 72 --sun-azimuth 110 --sun-altitude 41 --detailed-street --entry-lanterns --door-numbers --window-boxes --window-units --glazing --door-transoms --output standard-door-transoms.png
+python render_street.py --seed 1303 --narrow --camera-sidewalk right --camera-along 26.92 --heading -18.8 --camera-height 1.66 --camera-pitch 8 --horizontal-fov 72 --sun-azimuth 250 --sun-altitude 38 --detailed-street --entry-lanterns --door-numbers --window-boxes --window-units --glazing --door-transoms --output narrow-door-transoms.png
+```
+
 ## Pedestrian camera framing
 
 Set `--camera-height` to 0.9–2.2 metres, `--camera-pitch` to −15–15 degrees, and `--horizontal-fov` to 40–95 degrees. Positive pitch looks up. With the options omitted, the camera retains its original 1.79 m height, slight upward tilt, and 68° field of view. The [matched views](examples/camera-framing.jpg) show the custom settings on the right.

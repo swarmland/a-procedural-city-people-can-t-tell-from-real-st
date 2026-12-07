@@ -473,6 +473,54 @@ def door_millwork(detail, paint, center, divided, latch_side, brass):
     detail(hardware, 0.181, latch_y, 1.466, 0.035, 0.055, 0.052)
 
 
+def add_door_transoms(block, placements):
+    """Seat short divided glass panels in the original entrance heads."""
+    frame = Material("Transom frame", (0.52, 0.46, 0.36), 16)
+    bottom, height, rail = 2.50, 0.275, 0.038
+    for side, wall, center, width, divisions, tint in placements:
+        pane = Material("Transom glass", tint, 5)
+        clear = width - 2 * rail
+        pieces = [
+            (frame, 0.150, center, bottom, 0.072, width, rail),
+            (frame, 0.150, center, bottom + height - rail, 0.072, width, rail),
+            (
+                pane,
+                0.166,
+                center,
+                bottom + rail - 0.006,
+                0.014,
+                clear + 0.012,
+                height - 2 * rail + 0.012,
+            ),
+        ]
+        pieces.extend(
+            (
+                frame,
+                0.150,
+                center + sign * (width - rail) / 2,
+                bottom + rail,
+                0.072,
+                rail,
+                height - 2 * rail,
+            )
+            for sign in (-1, 1)
+        )
+        pieces.extend(
+            (
+                frame,
+                0.175,
+                center + clear * (i / divisions - 0.5),
+                bottom + rail,
+                0.022,
+                0.021,
+                height - 2 * rail,
+            )
+            for i in range(1, divisions)
+        )
+        for mat, depth, y, z, thickness, span, rise in pieces:
+            block.box(mat, side * (wall - depth), y, z, thickness, span, rise)
+
+
 def add_entry_lantern(detail, center):
     metal = Material("Entry lantern metal", (0.044, 0.043, 0.037), 15)
     glass = Material("Entry lantern glass", (0.15, 0.13, 0.104), 6)
@@ -830,6 +878,7 @@ def build(
     front_gardens=False,
     sidewalk_slabs=False,
     door_details=False,
+    door_transoms=False,
     entry_lanterns=False,
     rounded_downspouts=False,
     window_boxes=False,
@@ -849,6 +898,7 @@ def build(
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     door_rng = random.Random(f"door-details:{seed}") if door_details else None
+    transom_rng = random.Random(f"door-transoms:{seed}") if door_transoms else None
     lantern_rng = random.Random(f"entry-lanterns:{seed}") if entry_lanterns else None
     box_sites = random.Random(f"window-boxes:{seed}") if window_boxes else None
     box_planting = random.Random(f"window-box-foliage:{seed}") if window_boxes else None
@@ -859,6 +909,7 @@ def build(
     )
     basement_openings = []
     unit_placements = []
+    transom_placements = []
     block = Block()
     if stoop_railings:
         block.railings = StoopRailings()
@@ -1047,6 +1098,19 @@ def build(
                         paint = rng.choice(doors)
                         detail(paint, 0.135, y, 0.65, 0.035, 0.94, 2.02)
                         detail(pane, 0.159, y, 1.66, 0.02, 0.58, 0.73)
+                        if transom_rng is not None and transom_rng.random() < 0.42:
+                            transom_placements.append(
+                                (
+                                    side,
+                                    wall,
+                                    y,
+                                    transom_rng.uniform(0.80, 0.88),
+                                    transom_rng.choice((2, 3)),
+                                    transom_rng.choice(
+                                        ((0.125, 0.175, 0.19), (0.16, 0.18, 0.17))
+                                    ),
+                                )
+                            )
                         if door_rng is not None:
                             door_millwork(
                                 detail,
@@ -1142,6 +1206,8 @@ def build(
         add_window_units(block, unit_placements, recessed_windows)
     if block.downspouts:
         add_downspout_straps(block)
+    if transom_placements:
+        add_door_transoms(block, transom_placements)
     return half, block
 
 
@@ -2985,6 +3051,7 @@ def render(
     sidewalk_slabs=False,
     ground_contact=False,
     door_details=False,
+    door_transoms=False,
     entry_lanterns=False,
     rounded_downspouts=False,
     window_boxes=False,
@@ -3024,6 +3091,7 @@ def render(
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
+        door_transoms=door_transoms,
         entry_lanterns=entry_lanterns,
         rounded_downspouts=rounded_downspouts,
         window_boxes=window_boxes,
@@ -3173,7 +3241,10 @@ def render(
                     if window and shades is not None
                     else None
                 )
-                if window and (glazing or backing is not None):
+                reflective_transom = (
+                    glazing and axis == 0 and mat.name == "Transom glass"
+                )
+                if (window and (glazing or backing is not None)) or reflective_transom:
                     frame[rect][visible] = reflections.color(
                         points, camera.eye, sign, backing=backing
                     )
@@ -3496,6 +3567,11 @@ if __name__ == "__main__":
         help="Add profile and hardware to rowhouse doors",
     )
     parser.add_argument(
+        "--door-transoms",
+        action="store_true",
+        help="Add divided glazed transoms above selected rowhouse door panes",
+    )
+    parser.add_argument(
         "--entry-lanterns",
         action="store_true",
         help="Mount small unlit wall lanterns beside selected rowhouse doors",
@@ -3737,6 +3813,7 @@ if __name__ == "__main__":
         sidewalk_slabs=args.sidewalk_slabs,
         ground_contact=args.ground_contact,
         door_details=args.door_details,
+        door_transoms=args.door_transoms,
         entry_lanterns=args.entry_lanterns,
         rounded_downspouts=args.rounded_downspouts,
         window_boxes=args.window_boxes,
