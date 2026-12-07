@@ -270,6 +270,24 @@ def door_millwork(detail, paint, center, divided, latch_side, brass):
     detail(hardware, 0.181, latch_y, 1.466, 0.035, 0.055, 0.052)
 
 
+def add_entry_lantern(detail, center):
+    metal = Material("Entry lantern metal", (0.044, 0.043, 0.037), 15)
+    glass = Material("Entry lantern glass", (0.15, 0.13, 0.104), 6)
+    mount = Material("Entry lantern mount", (0.038, 0.037, 0.032), 15)
+    detail(mount, 0.016, center, 1.797, 0.036, 0.106, 0.20)
+    detail(metal, 0.066, center, 1.823, 0.079, 0.030, 0.037)
+    detail(metal, 0.127, center, 1.809, 0.107, 0.128, 0.024)
+    detail(glass, 0.127, center, 1.833, 0.087, 0.105, 0.114)
+    for offset in (-0.054, 0.054):
+        detail(metal, 0.127, center + offset, 1.831, 0.101, 0.010, 0.123)
+    for depth, z, thickness, span, height in (
+        (0.127, 1.947, 0.111, 0.130, 0.026),
+        (0.127, 1.973, 0.091, 0.105, 0.023),
+        (0.127, 1.996, 0.062, 0.077, 0.018),
+    ):
+        detail(metal, depth, center, z, thickness, span, height)
+
+
 class GardenShrubs:
     """Clusters of small leaf volumes above the existing groundcover."""
 
@@ -523,6 +541,7 @@ def build(
     front_gardens=False,
     sidewalk_slabs=False,
     door_details=False,
+    entry_lanterns=False,
     varied_rooflines=False,
     stoop_railings=False,
     open_cross_street=False,
@@ -534,6 +553,7 @@ def build(
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     door_rng = random.Random(f"door-details:{seed}") if door_details else None
+    lantern_rng = random.Random(f"entry-lanterns:{seed}") if entry_lanterns else None
     roof_rng = random.Random(f"varied-rooflines:{seed}") if varied_rooflines else None
     block = Block()
     if stoop_railings:
@@ -715,6 +735,10 @@ def build(
                             )
                         if block.door_numbers is not None:
                             block.door_numbers.add(detail, side, lot, y)
+                        if lantern_rng is not None and lantern_rng.random() < 0.55:
+                            add_entry_lantern(
+                                detail, y + (0.70 if door_bay == 0 else -0.70)
+                            )
                         for step in range(steps):
                             depth = (steps - step) * tread
                             detail(
@@ -2046,6 +2070,7 @@ def render(
     brick_filtering=False,
     sidewalk_slabs=False,
     door_details=False,
+    entry_lanterns=False,
     varied_rooflines=False,
     directional_clouds=False,
     stoop_railings=False,
@@ -2075,6 +2100,7 @@ def render(
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
+        entry_lanterns=entry_lanterns,
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
         open_cross_street=open_cross_street
@@ -2377,6 +2403,11 @@ if __name__ == "__main__":
         help="Add profile and hardware to rowhouse doors",
     )
     parser.add_argument(
+        "--entry-lanterns",
+        action="store_true",
+        help="Mount small unlit wall lanterns beside selected rowhouse doors",
+    )
+    parser.add_argument(
         "--camera-height",
         type=float,
         default=1.79,
@@ -2539,6 +2570,7 @@ if __name__ == "__main__":
         brick_filtering=args.brick_filtering,
         sidewalk_slabs=args.sidewalk_slabs,
         door_details=args.door_details,
+        entry_lanterns=args.entry_lanterns,
         varied_rooflines=args.varied_rooflines,
         directional_clouds=args.directional_clouds,
         stoop_railings=args.stoop_railings,

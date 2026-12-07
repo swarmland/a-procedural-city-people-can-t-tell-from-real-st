@@ -380,3 +380,12 @@ Pass `--bumper-details` to park cars with a front grille and a small rear plate.
 python render_street.py --seed 653 --heading 33 --camera-along 5.73 --camera-height 1.43 --camera-pitch -12 --horizontal-fov 62 --sun-azimuth 155 --sun-altitude 38 --detailed-street --damp-asphalt --bumper-details --output front-bumper.png
 python render_street.py --seed 673 --narrow --heading 33 --camera-sidewalk right --camera-along 3 --camera-height 1.43 --camera-pitch -12 --horizontal-fov 62 --sun-azimuth 205 --sun-altitude 38 --detailed-street --damp-asphalt --bumper-details --output rear-bumper.png
 ```
+
+## Mount lanterns beside rowhouse doors
+
+Pass `--entry-lanterns` to place small unlit lanterns on the brick beside selected entrances. The [matched doorway crops](examples/entry-lanterns.jpg) show the mounts on flush and setback rowhouses.
+
+```bash
+python render_street.py --seed 697 --camera-sidewalk right --camera-along 3.5 --heading 74 --camera-height 1.7 --camera-pitch 0 --horizontal-fov 46 --sun-azimuth 75 --sun-altitude 43 --detailed-street --door-numbers --entry-lanterns --output entry-lanterns.png
+python render_street.py --seed 719 --narrow --camera-along 8.3 --heading 76 --camera-height 1.7 --camera-pitch 0 --horizontal-fov 46 --sun-azimuth 250 --sun-altitude 42 --detailed-street --door-numbers --entry-lanterns --output setback-entry-lanterns.png
+```
