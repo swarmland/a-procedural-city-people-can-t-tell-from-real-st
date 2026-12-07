@@ -78,3 +78,42 @@ docker run --rm --network none --entrypoint python \
 ```
 
 Publish the pooled correct / trial counts, both per-class denominators, completed sessions, the corpus version and recruitment context. Invitation use restricts admission to recruited volunteers. The study operator verifies recruitment and tracks any known repeat participation.
+
+## Deploy the enrolled study with Compose
+
+On the study host, use Docker Compose and a hostname whose DNS points to that host. The host must accept inbound TCP connections on ports 80 and 443. Caddy obtains and renews the certificate for the hostname. Only Caddy publishes ports. The study listens on a private container network.
+
+```sh
+export STUDY_DOMAIN=study.example.org
+docker compose config --quiet
+docker compose up -d --build --wait proxy
+curl --retry 6 --retry-all-errors --retry-max-time 60 --max-time 10 -fsS \
+  "https://$STUDY_DOMAIN/results"
+```
+
+If HTTPS is still unavailable, inspect `docker compose logs proxy` for certificate or routing errors. Check for the expected corpus version and zero completed sessions before enrollment. Record the Git revision and the built image ID, and keep the same image throughout the cohort. The `study-results` volume holds SQLite and `proxy-data` holds certificates. Preserve both volumes across container replacement.
+
+For a local HTTPS rehearsal, use a separate Compose project and bind it to loopback. Use the same project name and environment for every rehearsal command. This mode uses Caddy’s local CA.
+
+```sh
+STUDY_DOMAIN=street.localhost STUDY_BIND_IP=127.0.0.1 \
+  docker compose -p street-study-rehearsal up -d --build --wait proxy
+```
+
+Issue codes to screened volunteers using the corpus version returned by the deployed service.
+
+```sh
+docker compose exec -T study python study_enrollment.py --database /data/results.sqlite \
+  --version "$STUDY_VERSION" --count "$INVITATION_COUNT"
+```
+
+At cutoff, stop the web services. Run the score exporter against their stopped study volume. The exporter runs without a network and mounts the database read-only.
+
+```sh
+docker compose stop proxy study
+docker compose run --rm --no-deps -T export --database /data/results.sqlite \
+  --version "$STUDY_VERSION" --enrolled-only \
+  --context "$RECRUITMENT_AND_COLLECTION_DATES" > starting-score.json
+```
+
+The score file is ready to publish after checking the cohort and denominators described above.
