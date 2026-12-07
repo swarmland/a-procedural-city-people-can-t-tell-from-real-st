@@ -237,3 +237,12 @@ Pass `--open-cross-street` for an open intersection and a second block beyond it
 python render_street.py --seed 458 --heading 2 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 41 --detailed-street --open-cross-street --output crossing.png
 python render_street.py --seed 468 --narrow --heading 2 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 41 --detailed-street --open-cross-street --output narrow-crossing.png
 ```
+
+## Plant low garden shrubs
+
+Pass `--garden-shrubs` to populate selected front garden beds with rounded shrubs. This option enables front gardens and keeps the stoops and paths clear. The [matched crops](examples/garden-shrubs.jpg) show the planted beds on the right.
+
+```sh
+python render_street.py --seed 480 --heading 68 --sun-azimuth 248 --sun-altitude 43 --detailed-street --garden-shrubs --output garden-shrubs.png
+python render_street.py --seed 484 --narrow --heading 62 --sun-azimuth 248 --sun-altitude 43 --detailed-street --garden-shrubs --output narrow-shrubs.png
+```

@@ -99,6 +99,7 @@ class Block:
         self.shadow_envelopes = []
         self.setback_plots = {}
         self.railings = None
+        self.shrubs = None
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -160,12 +161,13 @@ def recessed_sash(detail, wood, pane, y, z):
     detail(wood, depth, y, z + 0.77, thickness, WINDOW_SPAN - 2 * rail, 0.05)
 
 
-def front_garden(detail, start, width, setback, doorway, stair_width):
+def front_garden(detail, start, width, setback, doorway, stair_width, *, plant=None):
     path = Material("Garden path", (0.42, 0.38, 0.32), 9)
     soil = Material("Garden soil", (0.14, 0.106, 0.068), 14)
     planting = Material("Garden groundcover", (0.135, 0.188, 0.081), 13)
     wall = Material("Garden retaining wall", (0.30, 0.275, 0.226), 18)
     cap = Material("Garden wall cap", (0.45, 0.405, 0.33), 18)
+    soil_top, cover_depth = 0.26, 0.035
     path_width = stair_width + 0.14
     detail(path, setback / 2, doorway, 0, setback, path_width, 0.14)
     for left, right in (
@@ -176,10 +178,18 @@ def front_garden(detail, start, width, setback, doorway, stair_width):
         if span < 0.18:
             continue
         center = (left + right) / 2
-        detail(soil, (setback - 0.22) / 2, center, 0, setback - 0.22, span, 0.26)
+        detail(soil, (setback - 0.22) / 2, center, 0, setback - 0.22, span, soil_top)
         detail(
-            planting, (setback - 0.22) / 2, center, 0.26, setback - 0.22, span, 0.035
+            planting,
+            (setback - 0.22) / 2,
+            center,
+            soil_top,
+            setback - 0.22,
+            span,
+            cover_depth,
         )
+        if plant is not None:
+            plant(setback - 0.22, left, right, soil_top + cover_depth)
         detail(wall, setback - 0.11, center, 0, 0.22, span, 0.31)
         detail(cap, setback - 0.11, center, 0.31, 0.22, span, 0.055)
 
@@ -203,6 +213,70 @@ def door_millwork(detail, paint, center, divided, latch_side, brass):
     latch_y = center + latch_side * 0.373
     detail(hardware, 0.157, latch_y, 1.40, 0.014, 0.068, 0.14)
     detail(hardware, 0.181, latch_y, 1.466, 0.035, 0.055, 0.052)
+
+
+class GardenShrubs:
+    """Clusters of small leaf volumes above the existing groundcover."""
+
+    def __init__(self, seed):
+        self.rng = random.Random(f"garden-shrubs:{seed}")
+        self.leaves = []
+
+    def plant(self, side, wall, bed_depth, left, right, ground):
+        span = right - left
+        if span < 0.54 or self.rng.random() >= 0.78:
+            return
+        radius = min(self.rng.uniform(0.19, 0.29), 0.35 * span, 0.35 * bed_depth)
+        height = self.rng.uniform(0.23, 0.39)
+        x = side * (wall - bed_depth / 2)
+        y = self.rng.uniform(left + radius, right - radius)
+        angle = self.rng.uniform(0, 2 * math.pi)
+        rgb = np.asarray(
+            self.rng.choice(
+                ((0.062, 0.127, 0.044), (0.084, 0.144, 0.056), (0.078, 0.115, 0.041))
+            )
+        )
+        for turn in range(4):
+            direction = angle + turn * math.pi / 2
+            center = np.asarray(
+                (
+                    x + 0.35 * radius * math.cos(direction),
+                    y + 0.35 * radius * math.sin(direction),
+                    ground + 0.43 * height,
+                )
+            )
+            radii = np.asarray((0.59 * radius, 0.61 * radius, 0.46 * height))
+            self.leaves.append((center, radii, rgb * self.rng.uniform(0.84, 1.15)))
+        self.leaves.append(
+            (
+                np.array((x, y, ground + 0.65 * height)),
+                np.array((0.60 * radius, 0.59 * radius, 0.43 * height)),
+                rgb,
+            )
+        )
+
+    def draw(self, camera, frame, depth, sun):
+        for center, radii, rgb in self.leaves:
+            rect = camera.bounds(center - radii, center + radii)
+            if rect is None:
+                continue
+            origin = (camera.eye - center) / radii
+            rays = camera.rays[rect] / radii
+            ray_sq = np.sum(rays * rays, axis=-1)
+            slope = rays @ origin
+            discriminant = slope * slope - ray_sq * (origin @ origin - 1)
+            distance = (-slope - np.sqrt(np.maximum(0, discriminant))) / ray_sq
+            visible = (discriminant >= 0) & (distance > 0.01) & (distance < depth[rect])
+            scaled = origin + rays[visible] * distance[visible, None]
+            normals = scaled / radii
+            normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+            light = 0.59 + 0.41 * np.maximum(0, normals @ sun)
+            x, y, z = scaled.T
+            fine = 0.9 + 0.13 * np.sin(17 * x + 23 * y) * np.cos(21 * z - 6 * y)
+            frame[rect][visible] = np.uint8(
+                (rgb * (light * fine)[:, None]) ** (1 / 2.2) * 255
+            )
+            depth[rect][visible] = distance[visible]
 
 
 class StoopRailings:
@@ -307,6 +381,7 @@ def build(
     varied_rooflines=False,
     stoop_railings=False,
     open_cross_street=False,
+    garden_shrubs=False,
 ):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
@@ -315,6 +390,8 @@ def build(
     block = Block()
     if stoop_railings:
         block.railings = StoopRailings()
+    if garden_shrubs:
+        block.shrubs = GardenShrubs(seed)
     road = Material("Weathered asphalt", (0.080, 0.078, 0.074), 40)
     concrete = Material("Sidewalk slabs", (0.42, 0.38, 0.32), 9)
     stone = Material("Limestone", (0.55, 0.48, 0.38), 18)
@@ -349,7 +426,7 @@ def build(
     walk = 2.35
     walk_edge = half + walk
     garden_groups = {}
-    if front_gardens:
+    if front_gardens or garden_shrubs:
         layout_rng = random.Random(f"front-gardens:{seed}")
         garden_side = layout_rng.choice((-1, 1))
         first_garden = layout_rng.randint(2, 4)
@@ -406,7 +483,19 @@ def build(
 
             if setback:
                 doorway = start + width * (door_bay + 0.5) / 3
-                front_garden(detail, start, width, setback, doorway, stair_width)
+
+                def plant(bed_depth, left, right, ground, side=side, wall=wall):
+                    block.shrubs.plant(side, wall, bed_depth, left, right, ground)
+
+                front_garden(
+                    detail,
+                    start,
+                    width,
+                    setback,
+                    doorway,
+                    stair_width,
+                    plant=plant if block.shrubs is not None else None,
+                )
             block.box(
                 brick,
                 side * (wall + 3.5),
@@ -1360,6 +1449,7 @@ def render(
     stoop_railings=False,
     window_shades=False,
     open_cross_street=False,
+    garden_shrubs=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1378,6 +1468,7 @@ def render(
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
         open_cross_street=open_cross_street,
+        garden_shrubs=garden_shrubs,
     )
     camera = Camera(
         half,
@@ -1505,6 +1596,8 @@ def render(
                 depth[rect][visible] = t[visible]
     if block.railings is not None:
         block.railings.draw(camera, frame, depth, sun)
+    if block.shrubs is not None:
+        block.shrubs.draw(camera, frame, depth, sun)
     if cars is not None:
         cars.draw(camera, frame, depth)
     if utilities is not None:
@@ -1659,6 +1752,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Open the far intersection and render a second block",
     )
+    parser.add_argument(
+        "--garden-shrubs",
+        action="store_true",
+        help="Grow low shrubs inside front garden beds",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1697,6 +1795,7 @@ if __name__ == "__main__":
         stoop_railings=args.stoop_railings,
         window_shades=args.window_shades,
         open_cross_street=args.open_cross_street,
+        garden_shrubs=args.garden_shrubs,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
