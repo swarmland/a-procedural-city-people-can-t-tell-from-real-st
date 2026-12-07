@@ -15,3 +15,7 @@ python -m unittest discover -s tests
 ```
 
 The [example frames](examples/) include seeds 17 and 29 and the narrow variant of seed 17. They show a starting geometry baseline. Windows, pavement and distant buildings are simplified. Human blind-test scores are still to come.
+
+## Prepare the blind-test corpus
+
+Run `python prepare_corpus.py /path/to/new/corpus` in the renderer environment. It renders five seeds and normalizes both image classes to 960 × 540 RGB PNGs of equal byte length. The output is built in a temporary staging directory. Supply a new destination for each revision. Source records, credit and reuse terms are in the [photograph manifest](reference/philadelphia/README.md).
