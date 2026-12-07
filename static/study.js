@@ -18,7 +18,7 @@ async function show(state) {
   if (state.stage === 'done') byId('score').textContent = 'You identified ' + state.correct + ' of ' + state.total + ' street views correctly.';
   const result = await api('/results');
   byId('aggregate').textContent = result.sessions
-    ? result.correct + ' correct guesses in ' + result.trials + ' trials (' + (100*result.accuracy).toFixed(1) + '%), across ' + result.sessions + ' completed sessions.'
+    ? result.correct + ' correct guesses in ' + result.trials + ' trials (' + (100*result.accuracy).toFixed(1) + '%), across ' + result.sessions + (result.sessions === 1 ? ' completed session.' : ' completed sessions.')
     : 'Awaiting the first completed session.';
   const breakdown = byId('breakdown');
   breakdown.hidden = state.stage !== 'done' || !result.sessions;
