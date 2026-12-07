@@ -609,7 +609,11 @@ def build(
 
 class Camera:
     @staticmethod
-    def check_framing(height, pitch, horizontal_fov):
+    def check_framing(height, pitch, horizontal_fov, *, along=0):
+        if not -12 <= along <= 116:
+            raise ValueError(
+                "Camera position must be between -12 and 116 m along the sidewalk"
+            )
         if not 0.9 <= height <= 2.2:
             raise ValueError("Camera height must be between 0.9 and 2.2 m")
         if pitch is not None and not -15 <= pitch <= 15:
@@ -619,9 +623,11 @@ class Camera:
                 "Horizontal field of view must be between 40 and 95 degrees"
             )
 
-    def __init__(self, half, heading, *, height=1.79, pitch=None, horizontal_fov=68):
-        self.check_framing(height, pitch, horizontal_fov)
-        self.eye = np.array((-(half + 1), 0, height))
+    def __init__(
+        self, half, heading, *, height=1.79, pitch=None, horizontal_fov=68, along=0
+    ):
+        self.check_framing(height, pitch, horizontal_fov, along=along)
+        self.eye = np.array((-(half + 1), along, height))
         self.forward = np.array((0.32, 1.0, 0.018))
         if heading is not None:
             angle = math.radians(heading)
@@ -1519,6 +1525,7 @@ def render(
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
+    camera_along=0,
 ):
     custom_sun = daylight_direction(sun_azimuth, sun_altitude)
     sun = SUN if custom_sun is None else custom_sun
@@ -1542,6 +1549,7 @@ def render(
         height=camera_height,
         pitch=camera_pitch,
         horizontal_fov=horizontal_fov,
+        along=camera_along,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     trees = StreetTrees(seed, half, block, utilities, sun) if leaf_off_trees else None
@@ -1795,6 +1803,12 @@ if __name__ == "__main__":
         help="Horizontal field of view in degrees (40–95)",
     )
     parser.add_argument(
+        "--camera-along",
+        type=float,
+        default=0,
+        help="Position in metres along the original sidewalk (-12–116)",
+    )
+    parser.add_argument(
         "--varied-cars",
         action="store_true",
         help="Park cars with compact and upright rooflines along the curb",
@@ -1844,7 +1858,12 @@ if __name__ == "__main__":
         parser.error("--heading must be finite")
     try:
         daylight_direction(args.sun_azimuth, args.sun_altitude)
-        Camera.check_framing(args.camera_height, args.camera_pitch, args.horizontal_fov)
+        Camera.check_framing(
+            args.camera_height,
+            args.camera_pitch,
+            args.horizontal_fov,
+            along=args.camera_along,
+        )
     except ValueError as error:
         parser.error(str(error))
     if args.detailed_street:
@@ -1882,4 +1901,5 @@ if __name__ == "__main__":
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
+        camera_along=args.camera_along,
     )

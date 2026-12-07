@@ -179,6 +179,8 @@ python render_street.py --seed 347 --narrow --heading 63 --road-repairs --glazin
 
 Set `--camera-height` to 0.9–2.2 metres, `--camera-pitch` to −15–15 degrees, and `--horizontal-fov` to 40–95 degrees. Positive pitch looks up. With the options omitted, the camera retains its original 1.79 m height, slight upward tilt, and 68° field of view. The [matched views](examples/camera-framing.jpg) show the custom settings on the right.
 
+Set `--camera-along` to move along the original sidewalk, from −12 to 116 metres. Zero is the original position and positive values approach the far intersection.
+
 ```sh
 python render_street.py --seed 359 --heading 64 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --camera-height 1.6 --camera-pitch -5 --horizontal-fov 79 --output wide-view.png
 python render_street.py --seed 367 --narrow --heading 63 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --camera-height 1.48 --camera-pitch 3 --horizontal-fov 55 --output tight-view.png
@@ -254,4 +256,13 @@ Pass `--marked-crosswalks` to open the far crossing and paint weathered pedestri
 ```sh
 python render_street.py --seed 458 --heading 2 --camera-height 2.2 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 47 --glazing --road-repairs --roof-shadows --varied-rooflines --marked-crosswalks --output marked-crossing.png
 python render_street.py --seed 468 --narrow --heading 2 --camera-height 2.2 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 47 --glazing --road-repairs --roof-shadows --varied-rooflines --marked-crosswalks --output marked-narrow-crossing.png
+```
+
+## View the crossing from farther along the sidewalk
+
+The [paired views](examples/camera-along.jpg) show each scene from the original position on the left and from near the crossing on the right.
+
+```sh
+python render_street.py --seed 458 --heading 14 --camera-along 108 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --output near-crossing.png
+python render_street.py --seed 468 --narrow --heading 12 --camera-along 109 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --output near-narrow-crossing.png
 ```
