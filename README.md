@@ -98,6 +98,8 @@ python render_street.py --seed 179 --narrow --heading 33 --glazing --roof-shadow
 
 Pass `--front-gardens` to set back groups of rowhouses behind low retaining walls and planted strips. Each garden has a paved path aligned with its stoop. The [matched views](examples/front-gardens.jpg) show the gardens on the right.
 
+With `--glazing` enabled, reflections follow the opposite frontage's depth. At oblique angles, the near party wall can hide a recessed frontage in the reflection. The [matched views](examples/setback-reflections.jpg) compare the fixed-plane result on the left with the setback-aware result on the right. Reflective colors use the facade's elevation map.
+
 ```sh
 python render_street.py --seed 204 --heading 48 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --output gardens.png
 python render_street.py --seed 209 --narrow --heading 52 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --output narrow-gardens.png
