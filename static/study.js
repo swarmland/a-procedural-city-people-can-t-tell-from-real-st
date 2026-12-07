@@ -19,9 +19,14 @@ async function show(state) {
     byId('progress').textContent = 'Trial ' + state.number + ' of ' + state.total;
     byId('street').src = state.image;
     await byId('street').decode();
+    if (byId('results')) byId('results').hidden = true;
+    return;
   }
-  if (state.stage === 'done') byId('score').textContent = 'You identified ' + state.correct + ' of ' + state.total + ' street views correctly.';
-  if (invitation && state.stage !== 'done') return;
+  if (state.stage === 'done') {
+    byId('score').textContent = 'You identified ' + state.correct + ' of ' + state.total + ' street views correctly.';
+    byId('done').querySelector('h1').focus();
+  }
+  if (!byId('results') || (invitation && state.stage !== 'done')) return;
   const result = await api('/results');
   byId('results').hidden = false;
   byId('aggregate').textContent = result.sessions

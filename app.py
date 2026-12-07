@@ -8,6 +8,7 @@ import struct
 import zlib
 from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from flask import Flask, abort, g, jsonify, render_template, request, send_file
 
@@ -153,7 +154,11 @@ def create_app(directory, database, *, secure_cookie=False, invite_only=False):
 
     @app.get("/")
     def index():
-        return render_template("index.html", invite_only=invite_only)
+        return render_template(
+            "index.html",
+            rehearsal=app.config.get("QA_REHEARSAL", False),
+            invite_only=invite_only,
+        )
 
     @app.get("/state")
     def get_state():
@@ -279,7 +284,15 @@ if __name__ == "__main__":
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--corpus", required=True, type=Path)
-    parser.add_argument("--database", required=True, type=Path)
+    storage = parser.add_mutually_exclusive_group(required=True)
+    storage.add_argument(
+        "--database", type=Path, help="Persistent human study database"
+    )
+    storage.add_argument(
+        "--qa",
+        action="store_true",
+        help="Rehearse with an automatically discarded database",
+    )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     parser.add_argument(
@@ -293,13 +306,21 @@ if __name__ == "__main__":
         help="Enroll only holders of an unused invitation",
     )
     args = parser.parse_args()
-    serve(
-        create_app(
-            args.corpus,
-            args.database,
-            secure_cookie=args.secure_cookie,
-            invite_only=args.invite_only,
-        ),
-        host=args.host,
-        port=args.port,
-    )
+    if args.qa:
+        if args.host != "127.0.0.1" or args.invite_only:
+            parser.error("--qa requires loopback and anonymous enrollment")
+        with TemporaryDirectory(prefix="street-qa-") as folder:
+            app = create_app(args.corpus, Path(folder) / "practice.sqlite")
+            app.config["QA_REHEARSAL"] = True
+            serve(app, host=args.host, port=args.port)
+    else:
+        serve(
+            create_app(
+                args.corpus,
+                args.database,
+                secure_cookie=args.secure_cookie,
+                invite_only=args.invite_only,
+            ),
+            host=args.host,
+            port=args.port,
+        )
