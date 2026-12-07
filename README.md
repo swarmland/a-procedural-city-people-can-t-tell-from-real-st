@@ -184,6 +184,15 @@ python render_street.py --seed 303 --heading 57 --road-repairs --glazing --roof-
 python render_street.py --seed 313 --narrow --heading 43 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --output narrow-sidewalk.png
 ```
 
+## Set small service lids into the sidewalk
+
+Pass `--sidewalk-service-lids` for small cast-iron covers seated flush in selected concrete slabs. The [matched sidewalk crops](examples/sidewalk-service-lids.jpg) show the lids on the right.
+
+```bash
+python render_street.py --seed 1399 --camera-sidewalk left --camera-along -2.70 --heading -3 --camera-height 1.44 --camera-pitch -15 --horizontal-fov 72 --sun-azimuth 112 --sun-altitude 39 --detailed-street --glazing --ground-contact --curb-weathering --clustered-foliage --sidewalk-service-lids --output standard-service-lids.png
+python render_street.py --seed 1409 --narrow --camera-sidewalk right --camera-along -2.35 --heading -3 --camera-height 1.42 --camera-pitch -15 --horizontal-fov 72 --sun-azimuth 249 --sun-altitude 43 --detailed-street --glazing --ground-contact --curb-weathering --parked-bicycles --sidewalk-service-lids --output narrow-service-lids.png
+```
+
 ## Rowhouse door details
 
 Pass `--door-details` for inset panel profiles, a varied latch side and two hardware finishes. The fitted details sit below the glass on the existing door leaf. The [matched crops](examples/door-details.jpg) show the new details on the right.
