@@ -102,6 +102,15 @@ python render_street.py --seed 163 --heading 65 --glazing --roof-shadows --varie
 python render_street.py --seed 167 --narrow --heading 48 --glazing --roof-shadows --varied-stoops --masonry-weathering --recessed-windows --output narrow-recessed.png
 ```
 
+## Shade decorative brick arches above upper windows
+
+Pass `--brick-window-arches` for a shallow segmental course above selected upper-window heads. The [matched masonry crops](examples/brick-window-arches.jpg) show the decorative course on the right.
+
+```bash
+python render_street.py --seed 1337 --camera-sidewalk right --camera-along 4.90 --heading 68 --camera-height 1.65 --camera-pitch 13 --horizontal-fov 72 --sun-azimuth 110 --sun-altitude 42 --detailed-street --glazing --window-units --utility-drops --street-lamps --rounded-downspouts --brick-window-arches --output standard-brick-arches.png
+python render_street.py --seed 1343 --narrow --camera-sidewalk left --camera-along 2.53 --heading 58.4 --camera-height 1.65 --camera-pitch 13 --horizontal-fov 72 --sun-azimuth 250 --sun-altitude 39 --detailed-street --glazing --window-units --utility-drops --street-lamps --rounded-downspouts --brick-window-arches --output narrow-brick-arches.png
+```
+
 ## Recess small basement windows
 
 Pass `--basement-windows` for dark sashes set into selected limestone foundations below the main windows. The [matched sidewalk crops](examples/basement-windows.jpg) show the openings on the right.
