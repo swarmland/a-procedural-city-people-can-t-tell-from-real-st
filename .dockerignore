@@ -5,6 +5,7 @@
 !prepare_corpus.py
 !app.py
 !study_results.py
+!study_enrollment.py
 !reference/
 !reference/philadelphia/
 !reference/philadelphia/*.jpg

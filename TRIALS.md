@@ -51,3 +51,32 @@ python study_results.py --database /path/to/results.sqlite --version "$STUDY_VER
 ```
 
 The report includes the overall and per-class counts, the number of completed sessions, the collection context and export time. Partial sessions are excluded. An unknown or empty cohort exits with an error. Keep QA exports with their QA evidence.
+
+## Check corpus parity across platforms
+
+The ARM64 corpus parity workflow runs on macOS and Linux when a pull request changes the renderer, corpus inputs or pinned renderer dependencies. It builds the ten normalized images independently, runs the road-plane regression on both systems, and compares the SHA-256 digest for each relative image path. Only the digest lists are uploaded. Use the workflow's manual dispatch to compare an existing branch.
+
+## Enroll the first human cohort
+
+Use a fresh volume for the measured cohort. Run the image with `--secure-cookie --invite-only` after the image name. Open the public HTTPS entry page and record the corpus version returned by `/results`. Keep automated rehearsals on a separate service and volume.
+
+Before distributing invitations, set the enrollment closing date or completed-session target. Give one invitation, through a private channel, to each recruited volunteer who has never taken the study and has not seen its labeled stimuli. Record the recruitment channel and the number of invitations issued, without names in the study database. Each invitation works at most once and the participant's existing browser can resume. If a browser loses its session cookie, treat the abandoned attempt as incomplete. Confirm it did not finish before issuing any replacement.
+
+Issue a batch on the study host, substituting the measured corpus version and planned number of invitations.
+
+```sh
+docker exec street-study python study_enrollment.py --database /data/results.sqlite \
+  --version "$STUDY_VERSION" --count "$INVITATION_COUNT"
+```
+
+Share each printed code once. Treat undistributed codes as private. At the planned cutoff, stop the public study container. This freezes admissions and answers, including sessions still in progress. Export the completed invited cohort from the stopped service’s read-only volume.
+
+```sh
+docker stop street-study
+docker run --rm --network none --entrypoint python \
+  --mount source=street-study-results,target=/data,readonly street-study \
+  study_results.py --database /data/results.sqlite --version "$STUDY_VERSION" \
+  --enrolled-only --context "$RECRUITMENT_AND_COLLECTION_DATES" > starting-score.json
+```
+
+Publish the pooled correct / trial counts, both per-class denominators, completed sessions, the corpus version and recruitment context. Invitation use restricts admission to recruited volunteers. The study operator verifies recruitment and tracks any known repeat participation.

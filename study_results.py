@@ -10,7 +10,17 @@ from pathlib import Path
 CLASSES = ("photo", "generated")
 
 
-def summarize(db, version):
+def summarize(db, version, *, enrolled=None):
+    args = (version,)
+    enrollment_filter = ""
+    if enrolled is not None:
+        enrollment_filter = """
+            AND ? = EXISTS (
+                SELECT 1 FROM study_invitations AS i
+                WHERE i.session_id = s.id AND i.version = s.version
+            )
+        """
+        args += (enrolled,)
     rows = db.execute(
         """
         SELECT substr(t.asset, 1, instr(t.asset, '/') - 1) AS label,
@@ -18,9 +28,10 @@ def summarize(db, version):
                SUM(t.answer = substr(t.asset, 1, instr(t.asset, '/') - 1)) AS correct
         FROM sessions AS s JOIN trials AS t ON s.id = t.session
         WHERE s.completed = 1 AND s.version = ?
-        GROUP BY label
-    """,
-        (version,),
+    """
+        + enrollment_filter
+        + " GROUP BY label",
+        args,
     )
     by_class = {label: {"trials": 0, "correct": 0} for label in CLASSES}
     sessions = 0
@@ -43,11 +54,21 @@ def summarize(db, version):
     }
 
 
-def export(database, version, context):
+def export(database, version, context, *, enrolled_only=False):
     uri = database.resolve().as_uri() + "?mode=ro"
     with closing(sqlite3.connect(uri, uri=True)) as db:
         db.row_factory = sqlite3.Row
-        result = summarize(db, version)
+        enrollment_available = (
+            db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='study_invitations'"
+            ).fetchone()
+            is not None
+        )
+        if enrolled_only and not enrollment_available:
+            raise ValueError("This database has no enrolled cohort")
+        result = summarize(
+            db, version, enrolled=enrolled_only if enrollment_available else None
+        )
     if not result["sessions"]:
         raise ValueError(f"No completed sessions for corpus {version}")
     if not context.strip():
@@ -68,9 +89,16 @@ if __name__ == "__main__":
     parser.add_argument(
         "--context", required=True, help="Recruitment method and collection dates"
     )
+    parser.add_argument(
+        "--enrolled-only",
+        action="store_true",
+        help="Export only completed invited sessions",
+    )
     args = parser.parse_args()
     try:
-        report = export(args.database, args.version, args.context)
+        report = export(
+            args.database, args.version, args.context, enrolled_only=args.enrolled_only
+        )
     except (ValueError, sqlite3.Error) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps(report, indent=2))

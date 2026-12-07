@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 
 from flask import Flask, abort, g, jsonify, render_template, request, send_file
 
+from study_enrollment import INVITATION_SCHEMA, invitation_digest
 from study_results import CLASSES, summarize
 
 TRIALS = 10
@@ -56,7 +57,7 @@ def load_corpus(directory):
     return corpus
 
 
-def create_app(directory, database, *, secure_cookie=False):
+def create_app(directory, database, *, secure_cookie=False, invite_only=False):
     app = Flask(__name__)
     corpus = load_corpus(Path(directory))
     with closing(sqlite3.connect(database)) as db:
@@ -70,6 +71,7 @@ def create_app(directory, database, *, secure_cookie=False):
                 PRIMARY KEY (session, ordinal)
             );
         """)
+        db.execute(INVITATION_SCHEMA)
 
     digest = hashlib.sha256()
     for key, path in sorted(corpus.items()):
@@ -105,7 +107,16 @@ def create_app(directory, database, *, secure_cookie=False):
         sid = request.cookies.get("street_trial", "")
         return (
             connection()
-            .execute("SELECT * FROM sessions WHERE id=? AND version=?", (sid, version))
+            .execute(
+                """
+                SELECT * FROM sessions AS s WHERE s.id = ? AND s.version = ?
+                AND ? = EXISTS (
+                    SELECT 1 FROM study_invitations AS i
+                    WHERE i.session_id = s.id AND i.version = s.version
+                )
+                """,
+                (sid, version, invite_only),
+            )
             .fetchone()
         )
 
@@ -144,7 +155,9 @@ def create_app(directory, database, *, secure_cookie=False):
     @app.get("/")
     def index():
         return render_template(
-            "index.html", rehearsal=app.config.get("QA_REHEARSAL", False)
+            "index.html",
+            rehearsal=app.config.get("QA_REHEARSAL", False),
+            invite_only=invite_only,
         )
 
     @app.get("/state")
@@ -153,13 +166,19 @@ def create_app(directory, database, *, secure_cookie=False):
 
     @app.post("/start")
     def start():
-        if not request.is_json or request.get_json(silent=True) != {
-            "participate": True
-        }:
+        payload = request.get_json(silent=True)
+        if invite_only:
+            if not isinstance(payload, dict) or payload.get("participate") is not True:
+                abort(400)
+        elif payload != {"participate": True}:
             abort(400)
         session = current()
         if session:
             return jsonify(state(session))
+        if invite_only:
+            code = payload.get("invitation")
+            if not isinstance(code, str) or len(code) != 32:
+                abort(403)
         sid = secrets.token_urlsafe(32)
         rng = secrets.SystemRandom()
         deck = []
@@ -173,6 +192,16 @@ def create_app(directory, database, *, secure_cookie=False):
         db = connection()
         with db:
             db.execute("INSERT INTO sessions(id,version) VALUES (?,?)", (sid, version))
+            if invite_only:
+                claimed = db.execute(
+                    """
+                    UPDATE study_invitations SET session_id = ?
+                    WHERE digest = ? AND version = ? AND session_id IS NULL
+                    """,
+                    (sid, invitation_digest(code), version),
+                )
+                if claimed.rowcount != 1:
+                    abort(403)
             db.executemany(
                 "INSERT INTO trials(session,ordinal,token,asset) VALUES (?,?,?,?)",
                 [
@@ -245,7 +274,7 @@ def create_app(directory, database, *, secure_cookie=False):
 
     @app.get("/results")
     def results():
-        return jsonify(summarize(connection(), version))
+        return jsonify(summarize(connection(), version, enrolled=invite_only))
 
     return app
 
@@ -271,17 +300,27 @@ if __name__ == "__main__":
         action="store_true",
         help="Use behind a public HTTPS endpoint",
     )
+    parser.add_argument(
+        "--invite-only",
+        action="store_true",
+        help="Enroll only holders of an unused invitation",
+    )
     args = parser.parse_args()
     if args.qa:
-        if args.host != "127.0.0.1":
-            parser.error("--qa listens on 127.0.0.1")
+        if args.host != "127.0.0.1" or args.invite_only:
+            parser.error("--qa requires loopback and anonymous enrollment")
         with TemporaryDirectory(prefix="street-qa-") as folder:
             app = create_app(args.corpus, Path(folder) / "practice.sqlite")
             app.config["QA_REHEARSAL"] = True
             serve(app, host=args.host, port=args.port)
     else:
         serve(
-            create_app(args.corpus, args.database, secure_cookie=args.secure_cookie),
+            create_app(
+                args.corpus,
+                args.database,
+                secure_cookie=args.secure_cookie,
+                invite_only=args.invite_only,
+            ),
             host=args.host,
             port=args.port,
         )
