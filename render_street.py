@@ -2405,6 +2405,26 @@ class StreetUtilities:
                 depth[rect][visible] = t[visible]
 
 
+def tree_bark_tone(axis, radius, gaps, view, points, pixel_world):
+    """Shade longitudinal ridges around the camera-facing side of a trunk."""
+    along = axis / np.linalg.norm(axis)
+    across = np.array((0, 1, 0)) - along[1] * along
+    across /= np.linalg.norm(across)
+    around = np.cross(along, across)
+    transverse = view - (view @ along)[:, None] * along
+    transverse /= np.maximum(np.linalg.norm(transverse, axis=1), 1e-8)[:, None]
+    radial = -gaps + (gaps @ along)[:, None] * along
+    visible_radius = np.sqrt(np.maximum(0, radius**2 - (radial * radial).sum(axis=1)))
+    surface = radial - visible_radius[:, None] * transverse
+    angle = np.arctan2(surface @ around, surface @ across)
+    x, y, z = points.T
+    phase = 11 * angle + 0.58 * np.sin(6.6 * z + 0.31 * y)
+    grain = 0.12 * np.sin(phase) + 0.053 * np.cos(2 * phase + 1.8 * np.sin(2.1 * z + x))
+    angular_span = pixel_world / np.maximum(0.20 * radius, visible_radius)
+    fade = np.clip(1 - 11 * angular_span / math.tau, 0, 1)
+    return 1 + grain * fade**2 * (3 - 2 * fade)
+
+
 class StreetTrees:
     """Sparse deciduous trees with connected branches and optional foliage."""
 
@@ -2578,13 +2598,25 @@ class StreetTrees:
                 branch(twig, angle - 1.1, spread * 0.57, 0.32, 0.007)
                 branch(tip, angle + bend + 0.49, spread * 0.57, 0.36, 0.008)
 
-    def draw(self, camera, frame, depth):
+    def draw(self, camera, frame, depth, *, bark=False):
         for start, end, radius in self.branches:
             hit = segment_hit(camera, depth, start, end, radius)
             if hit is None:
                 continue
             rect, visible, t, gap = hit
             light = 0.95 - 0.25 * (gap[visible] @ self.sun) / radius
+            if bark and radius >= 0.06 and visible.any():
+                rays = camera.rays[rect][visible]
+                distance = t[visible]
+                points = camera.eye + distance[:, None] * rays
+                light *= tree_bark_tone(
+                    end - start,
+                    radius,
+                    gap[visible],
+                    rays,
+                    points,
+                    distance / camera.focal,
+                )
             frame[rect][visible] = np.uint8(light[:, None] * (82, 73, 62))
             depth[rect][visible] = t[visible]
         draw_leaf_volumes(self.leaves, camera, frame, depth, self.sun)
@@ -2642,6 +2674,7 @@ def render(
     recessed_windows=False,
     leaf_off_trees=False,
     leaf_on_trees=False,
+    tree_bark=False,
     gutter_leaves=False,
     clustered_foliage=False,
     front_gardens=False,
@@ -2725,7 +2758,7 @@ def render(
     )
     signs = StreetSigns(seed, half, block) if street_signs else None
     leaf_on_trees = leaf_on_trees or clustered_foliage
-    first_block_trees = leaf_off_trees or leaf_on_trees or gutter_leaves
+    first_block_trees = leaf_off_trees or leaf_on_trees or gutter_leaves or tree_bark
     trees = None
     if first_block_trees or second_block_trees:
         trees = StreetTrees(
@@ -2971,7 +3004,7 @@ def render(
     if utilities is not None:
         utilities.draw(camera, frame, depth, sun)
     if trees is not None:
-        trees.draw(camera, frame, depth)
+        trees.draw(camera, frame, depth, bark=tree_bark)
     output.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(frame).resize((960, 540), Image.Resampling.LANCZOS).save(
         output, format="PNG"
@@ -3047,6 +3080,11 @@ if __name__ == "__main__":
         "--leaf-off-trees",
         action="store_true",
         help="Add seeded leafless curbside trees",
+    )
+    parser.add_argument(
+        "--tree-bark",
+        action="store_true",
+        help="Add filtered bark ridges to the larger street-tree trunks",
     )
     parser.add_argument(
         "--gutter-leaves",
@@ -3292,6 +3330,7 @@ if __name__ == "__main__":
         recessed_windows=args.recessed_windows,
         leaf_off_trees=args.leaf_off_trees,
         leaf_on_trees=args.leaf_on_trees,
+        tree_bark=args.tree_bark,
         gutter_leaves=args.gutter_leaves,
         clustered_foliage=args.clustered_foliage,
         front_gardens=args.front_gardens,
