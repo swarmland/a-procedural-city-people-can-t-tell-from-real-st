@@ -224,6 +224,15 @@ python render_street.py --seed 401 --heading 50 --road-repairs --glazing --roof-
 python render_street.py --seed 419 --narrow --heading 38 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --camera-height 1.65 --camera-pitch 13 --horizontal-fov 83 --directional-clouds --output cloudy-narrow-street.png
 ```
 
+## Soften distant blocks with daylight haze
+
+Pass `--daylight-haze` to gradually soften surfaces more than 27 metres from the camera toward the daylight horizon. The [matched street crops](examples/daylight-haze.jpg) show the haze on the right.
+
+```bash
+python render_street.py --seed 1171 --heading 11 --camera-pitch -2 --camera-along 3.5 --camera-sidewalk left --horizontal-fov 72 --camera-height 1.66 --sun-azimuth 220 --sun-altitude 41 --detailed-street --glazing --marked-crosswalks --street-signs --second-block-trees --clustered-foliage --street-lamps --utility-drops --daylight-haze --output standard-daylight-haze.png
+python render_street.py --seed 1181 --narrow --heading 13 --camera-pitch -4 --camera-along 19.6 --camera-sidewalk right --horizontal-fov 69 --camera-height 1.61 --sun-azimuth 88 --sun-altitude 33 --detailed-street --glazing --open-cross-street --second-block-trees --clustered-foliage --street-lamps --daylight-haze --output narrow-daylight-haze.png
+```
+
 ## Stoop handrails
 
 Pass `--stoop-railings` for dark metal handrails seated on the original treads. They follow each stair's rise while leaving room to walk between them. The [matched crops](examples/stoop-railings.jpg) show the rails on the right.
