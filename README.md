@@ -381,6 +381,15 @@ python render_street.py --seed 769 --camera-sidewalk right --camera-along 14.4 -
 python render_street.py --seed 775 --narrow --camera-along 12.4 --heading 10 --camera-height 1.42 --camera-pitch -6 --horizontal-fov 62 --sun-azimuth 80 --sun-altitude 42 --detailed-street --clustered-foliage --gutter-leaves --tree-bark --output narrow-tree-bark.png
 ```
 
+## Texture the soil around street trees
+
+Pass `--tree-pit-mulch` with a street-tree option for muted wood fragments on the original tree-pit soil. Texture fades as the pits recede. The [matched pit crops](examples/tree-pit-mulch.jpg) show the shaded soil on the right.
+
+```bash
+python render_street.py --seed 919 --heading 16 --camera-pitch -14 --camera-along 19.2 --camera-sidewalk left --horizontal-fov 73 --camera-height 1.45 --sun-azimuth 244 --sun-altitude 44 --detailed-street --leaf-on-trees --gutter-leaves --tree-pit-mulch --output standard-pit-mulch.png
+python render_street.py --seed 937 --narrow --heading 15 --camera-pitch -14 --camera-along 9.1 --camera-sidewalk right --horizontal-fov 73 --camera-height 1.42 --sun-azimuth 120 --sun-altitude 40 --detailed-street --leaf-on-trees --gutter-leaves --tree-pit-mulch --output narrow-pit-mulch.png
+```
+
 ## Add damp patches to the road
 
 Pass `--damp-asphalt` for irregular patches of darker aggregate with a slight sheen at low viewing angles. The [matched road crops](examples/damp-asphalt.jpg) show the damp version on the right.
