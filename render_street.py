@@ -1049,6 +1049,7 @@ def shade(
     half,
     *,
     shadowed=None,
+    local_shadowed=None,
     sun=None,
     trim_shadowed=None,
     brick_footprint=None,
@@ -1100,7 +1101,10 @@ def shade(
         brightness *= 1 - (1 - 0.69) * np.asarray(shadowed)
     elif sun is None and axis == 2 and sign > 0:
         edge = half + 2.35 - 4.7 + 0.23 * np.sin(y * 0.53)
-        brightness *= 0.74 + 0.26 * np.clip((edge - x + 0.2) / 0.4, 0, 1)
+        fallback_shade = 0.74 + 0.26 * np.clip((edge - x + 0.2) / 0.4, 0, 1)
+        if local_shadowed is not None:
+            fallback_shade = np.where(local_shadowed, 0.69, fallback_shade)
+        brightness *= fallback_shade
     return np.uint8(
         np.clip((color * brightness[:, None] * light) ** (1 / 2.2) * 255, 0, 255)
     )
@@ -1786,10 +1790,20 @@ class RoofShadows:
 
     sun_x, sun_y, sun_z = SUN
 
-    def __init__(self, block, trees=None, extra_masses=(), sun=SUN, *, soft=False):
+    def __init__(
+        self, block, trees=None, extra_masses=(), sun=SUN, *, soft=False, bicycles=None
+    ):
         self.trees = trees
         self.sun = sun
         self.samples = self.sun_samples(sun) if soft else ()
+        self.bicycle_shades = (
+            [
+                BicycleShade(bicycles, direction)
+                for direction in (self.samples if len(self.samples) else (sun,))
+            ]
+            if bicycles is not None
+            else []
+        )
         self.masses = [
             (low, high)
             for low, high, mat in (block.shadow_envelopes or block.boxes)
@@ -1858,6 +1872,8 @@ class RoofShadows:
 
     def mask(self, points):
         shadowed = self.blocked(points, self.sun)
+        if self.bicycle_shades:
+            shadowed |= self.bicycle_shades[0].mask(points)
         if self.trees is not None:
             shadowed |= self.trees.shadow_mask(points)
         return shadowed
@@ -1866,8 +1882,11 @@ class RoofShadows:
         if not len(self.samples):
             return self.mask(points)
         occluded = np.zeros(len(points), dtype=np.float64)
-        for direction in self.samples:
-            occluded += self.blocked(points, direction)
+        for index, direction in enumerate(self.samples):
+            covered = self.blocked(points, direction)
+            if self.bicycle_shades:
+                covered |= self.bicycle_shades[index].mask(points)
+            occluded += covered
         occluded /= len(self.samples)
         if self.trees is not None:
             occluded[self.trees.shadow_mask(points)] = 1
@@ -2063,6 +2082,57 @@ class ParkedBicycles:
                 light = 0.70 + 0.30 * np.maximum(0, normal @ sun)[:, None]
                 frame[rect][visible] = rgb * light
                 depth[rect][visible] = t[visible]
+
+
+class BicycleShade:
+    """Intersect sunward receiver rays with the rendered bicycle capsules."""
+
+    def __init__(self, bicycles, sun):
+        self.sun = np.asarray(sun) / np.linalg.norm(sun)
+        axis = np.eye(3)[np.argmin(abs(self.sun))]
+        across = np.cross(self.sun, axis)
+        across /= np.linalg.norm(across)
+        self.axes = np.array((across, np.cross(self.sun, across))).T
+        self.groups = []
+        for parts in bicycles.bikes:
+            tubes = []
+            for a, b, radius, _ in parts:
+                a2, b2 = a @ self.axes, b @ self.axes
+                low = np.minimum(a2, b2) - radius
+                high = np.maximum(a2, b2) + radius
+                tubes.append((low, high, a, b - a, a2, b2 - a2, radius**2))
+            lower = np.min([tube[0] for tube in tubes], axis=0)
+            upper = np.max([tube[1] for tube in tubes], axis=0)
+            self.groups.append((lower, upper, tubes))
+
+    def mask(self, points):
+        projected = points @ self.axes
+        shadowed = np.zeros(len(points), dtype=bool)
+        for lower, upper, tubes in self.groups:
+            in_group = ((projected >= lower) & (projected <= upper)).all(axis=1)
+            indices = np.flatnonzero(in_group & ~shadowed)
+            cluster = projected[indices]
+            for low, high, start, delta, origin, reprojected, radius_sq in tubes:
+                nearby = ((cluster >= low) & (cluster <= high)).all(axis=1)
+                targets = indices[nearby]
+                targets = targets[~shadowed[targets]]
+                if not len(targets):
+                    continue
+                offset = projected[targets] - origin
+                length_sq = reprojected @ reprojected
+                u = np.clip((offset @ reprojected) / max(length_sq, 1e-18), 0, 1)
+                gap = offset - u[:, None] * reprojected
+                hits = (gap * gap).sum(axis=1) <= radius_sq
+                relative = points[targets] - start
+                behind = hits & ((u[:, None] * delta - relative) @ self.sun < 0)
+                if behind.any():
+                    # The nearest point on a finite sun ray is then its origin.
+                    p = relative[behind]
+                    u_origin = np.clip((p @ delta) / (delta @ delta), 0, 1)
+                    gap_origin = p - u_origin[:, None] * delta
+                    hits[behind] = (gap_origin * gap_origin).sum(axis=1) <= radius_sq
+                shadowed[targets[hits]] = True
+        return shadowed
 
 
 class StreetUtilities:
@@ -2383,6 +2453,7 @@ def render(
     front_gardens=False,
     parked_cars=False,
     parked_bicycles=False,
+    bicycle_shadows=False,
     varied_cars=False,
     bumper_details=False,
     car_glazing=False,
@@ -2471,7 +2542,11 @@ def render(
             first_block=first_block_trees,
             second_block=second_block_trees,
         )
-    bicycles = ParkedBicycles(seed, half, block) if parked_bicycles else None
+    bicycles = (
+        ParkedBicycles(seed, half, block)
+        if parked_bicycles or bicycle_shadows
+        else None
+    )
     cars = None
     if parked_cars or varied_cars or bumper_details or car_glazing:
         # The baseline corpus build only needs this module's default renderer.
@@ -2487,9 +2562,13 @@ def render(
             cars.shadow_masses if cars else (),
             sun,
             soft=soft_roof_shadows,
+            bicycles=bicycles if bicycle_shadows else None,
         )
         if roof_shadows or soft_roof_shadows or custom_sun is not None or leaf_on_trees
         else None
+    )
+    local_shade = (
+        BicycleShade(bicycles, sun) if bicycle_shadows and shadows is None else None
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
     damp = DampAsphalt(seed, half) if damp_asphalt else None
@@ -2558,6 +2637,16 @@ def render(
                         shading = {
                             **lighting,
                             "shadowed": shadows.pavement_shade(points),
+                        }
+                    elif (
+                        local_shade is not None
+                        and axis == 2
+                        and sign == 1
+                        and plane <= 0.155
+                    ):
+                        shading = {
+                            **lighting,
+                            "local_shadowed": local_shade.mask(points),
                         }
                     elif (
                         trim_shadows is not None
@@ -2824,6 +2913,11 @@ if __name__ == "__main__":
         help="Park two bicycles at small curbside racks",
     )
     parser.add_argument(
+        "--bicycle-shadows",
+        action="store_true",
+        help="Cast pavement shadows from the parked bicycle frames and racks",
+    )
+    parser.add_argument(
         "--bumper-details",
         action="store_true",
         help="Show front grilles and rear plates on parked cars",
@@ -2962,6 +3056,7 @@ if __name__ == "__main__":
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
         parked_bicycles=args.parked_bicycles,
+        bicycle_shadows=args.bicycle_shadows,
         varied_cars=args.varied_cars,
         bumper_details=args.bumper_details,
         car_glazing=args.car_glazing,
