@@ -318,6 +318,15 @@ python render_street.py --seed 541 --heading 20 --camera-along 116 --camera-heig
 python render_street.py --seed 547 --narrow --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --output narrow-curb-ramps.png
 ```
 
+## Weather the exposed curb stone
+
+Pass `--curb-weathering` for a dark band at pavement level and gentle variation across the original limestone. The [matched curb crops](examples/curb-weathering.jpg) show the weathering on the right.
+
+```bash
+python render_street.py --seed 811 --heading 15 --camera-pitch -13 --camera-along 6.5 --camera-sidewalk left --horizontal-fov 67 --camera-height 1.45 --sun-azimuth 244 --sun-altitude 44 --detailed-street --curb-weathering --output standard-curb-weathering.png
+python render_street.py --seed 827 --narrow --heading 13 --camera-pitch -12 --camera-along 3.5 --camera-sidewalk left --horizontal-fov 65 --camera-height 1.42 --sun-azimuth 136 --sun-altitude 38 --detailed-street --curb-weathering --output narrow-curb-weathering.png
+```
+
 ## Add storm drains at the far crossing
 
 Pass `--curb-drains` to add four rectangular grates in the asphalt beside the curbs. The slot pattern averages to a darker tone at a distance. The [matched crops](examples/curb-drains.jpg) show the grates on the right.
