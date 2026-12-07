@@ -166,3 +166,12 @@ Set `--camera-height` to 0.9–2.2 metres, `--camera-pitch` to −15–15 degree
 python render_street.py --seed 359 --heading 64 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --camera-height 1.6 --camera-pitch -5 --horizontal-fov 79 --output wide-view.png
 python render_street.py --seed 367 --narrow --heading 63 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --camera-height 1.48 --camera-pitch 3 --horizontal-fov 55 --output tight-view.png
 ```
+
+## Parked car rooflines
+
+Pass `--varied-cars` to park a seeded mix of compact and upright cars. The cabins use different roof heights and rear profiles while the cars keep their curb positions and tire contacts. The [matched views](examples/varied-cars.jpg) compare `--parked-cars` on the left with `--varied-cars` on the right.
+
+```sh
+python render_street.py --seed 229 --heading 32 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --output varied-cars.png
+python render_street.py --seed 235 --narrow --heading 32 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --output narrow-varied-cars.png
+```

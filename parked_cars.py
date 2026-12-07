@@ -56,7 +56,36 @@ def cap_ring(mesh, vertices, color):
         )
 
 
-def car_mesh(width, length, paint):
+CABIN_PROFILES = {
+    "standard": (
+        (0.89, 0.61, 0.84, 0.12, 0.13),
+        (0.86, 0.54, 0.95, 0.11, 0.13),
+        (0.73, 0.38, 1.34, 0.10, 0.13),
+        (0.71, 0.36, 1.40, 0.10, 0.13),
+    ),
+    "compact": (
+        (0.89, 0.59, 0.84, 0.12, 0.05),
+        (0.84, 0.50, 0.91, 0.11, 0.01),
+        (0.70, 0.31, 1.26, 0.10, 0.02),
+        (0.67, 0.29, 1.31, 0.10, 0.02),
+    ),
+    "upright": (
+        (0.89, 0.69, 0.84, 0.12, 0.23),
+        (0.85, 0.65, 0.96, 0.10, 0.25),
+        (0.78, 0.52, 1.47, 0.09, 0.32),
+        (0.76, 0.50, 1.53, 0.09, 0.32),
+    ),
+}
+
+
+def cabin_rings(width, length, profile):
+    return [
+        ring(width * w, length * l, height, bevel, center)
+        for w, l, height, bevel, center in CABIN_PROFILES[profile]
+    ]
+
+
+def car_mesh(width, length, paint, *, cabin=None):
     mesh = []
     body = [
         ring(width * w, length * l, z, b)
@@ -95,15 +124,8 @@ def car_mesh(width, length, paint):
             ]
             quad(mesh, *(handle if side > 0 else handle[::-1]), (58, 57, 54))
 
-    cabin = [
-        ring(width * w, length * l, z, b, center=0.13)
-        for w, l, z, b in (
-            (0.89, 0.61, 0.84, 0.12),
-            (0.86, 0.54, 0.95, 0.11),
-            (0.73, 0.38, 1.34, 0.10),
-            (0.71, 0.36, 1.40, 0.10),
-        )
-    ]
+    if cabin is None:
+        cabin = cabin_rings(width, length, "standard")
     join_rings(mesh, cabin[0], cabin[1], paint)
     join_rings(mesh, cabin[1], cabin[2], (60, 71, 75), pillar=paint)
     join_rings(mesh, cabin[2], cabin[3], paint)
@@ -150,7 +172,7 @@ class ParkedCars:
     curb_gap = 0.16
     sun = np.array((0.68, -0.36, 0.64))
 
-    def __init__(self, seed, half, sun=None):
+    def __init__(self, seed, half, sun=None, *, varied=False):
         if sun is not None:
             self.sun = np.array(sun)
         rng = random.Random(f"parked-cars:{seed}")
@@ -158,7 +180,10 @@ class ParkedCars:
         self.sites = []
         self.triangles = []
         self.shadow_masses = []
-        for station in (10, 29, 58, 93):
+        profiles = ["compact", "upright"] * 2
+        if varied:
+            random.Random(f"parked-car-profiles:{seed}").shuffle(profiles)
+        for index, station in enumerate((10, 29, 58, 93)):
             width = rng.uniform(1.62, 1.79)
             length = rng.uniform(3.84, 4.25)
             site = ParkingSpace(
@@ -179,17 +204,26 @@ class ParkedCars:
             )
             orientation = rng.choice((-1, 1))
             center = np.array((site.x, site.y, 0))
-            for triangle, color in car_mesh(width, length, paint):
-                self.triangles.append(
-                    (center + triangle * (orientation, orientation, 1), color)
-                )
-            self.shadow_masses.extend(
-                (center - (w / 2, l / 2, 0), center + (w / 2, l / 2, z))
-                for w, l, z in (
-                    (width, length, 0.86),
-                    (width * 0.78, length * 0.44, 1.40),
+            rotation = (orientation, orientation, 1)
+            cabin = cabin_rings(width, length, profiles[index]) if varied else None
+            self.triangles.extend(
+                (center + triangle * rotation, color)
+                for triangle, color in car_mesh(width, length, paint, cabin=cabin)
+            )
+            self.shadow_masses.append(
+                (
+                    center - (width / 2, length / 2, 0),
+                    center + (width / 2, length / 2, 0.86),
                 )
             )
+            if cabin is not None:
+                vertices = center + np.concatenate(cabin) * rotation
+                self.shadow_masses.append((vertices.min(axis=0), vertices.max(axis=0)))
+            else:
+                bounds = (width * 0.78 / 2, length * 0.44 / 2)
+                self.shadow_masses.append(
+                    (center - (*bounds, 0), center + (*bounds, 1.40))
+                )
 
     def shade_road(self, shaded, points):
         """Concentrate contact shadow beneath the chassis, even in roof shade."""
