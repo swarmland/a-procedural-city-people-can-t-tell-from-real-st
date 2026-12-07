@@ -257,27 +257,31 @@ class GardenShrubs:
         )
 
     def draw(self, camera, frame, depth, sun):
-        for center, radii, rgb in self.leaves:
-            rect = camera.bounds(center - radii, center + radii)
-            if rect is None:
-                continue
-            origin = (camera.eye - center) / radii
-            rays = camera.rays[rect] / radii
-            ray_sq = np.sum(rays * rays, axis=-1)
-            slope = rays @ origin
-            discriminant = slope * slope - ray_sq * (origin @ origin - 1)
-            distance = (-slope - np.sqrt(np.maximum(0, discriminant))) / ray_sq
-            visible = (discriminant >= 0) & (distance > 0.01) & (distance < depth[rect])
-            scaled = origin + rays[visible] * distance[visible, None]
-            normals = scaled / radii
-            normals /= np.linalg.norm(normals, axis=1, keepdims=True)
-            light = 0.59 + 0.41 * np.maximum(0, normals @ sun)
-            x, y, z = scaled.T
-            fine = 0.9 + 0.13 * np.sin(17 * x + 23 * y) * np.cos(21 * z - 6 * y)
-            frame[rect][visible] = np.uint8(
-                (rgb * (light * fine)[:, None]) ** (1 / 2.2) * 255
-            )
-            depth[rect][visible] = distance[visible]
+        draw_leaf_volumes(self.leaves, camera, frame, depth, sun)
+
+
+def draw_leaf_volumes(leaves, camera, frame, depth, sun):
+    for center, radii, rgb in leaves:
+        rect = camera.bounds(center - radii, center + radii)
+        if rect is None:
+            continue
+        origin = (camera.eye - center) / radii
+        rays = camera.rays[rect] / radii
+        ray_sq = np.sum(rays * rays, axis=-1)
+        slope = rays @ origin
+        discriminant = slope * slope - ray_sq * (origin @ origin - 1)
+        distance = (-slope - np.sqrt(np.maximum(0, discriminant))) / ray_sq
+        visible = (discriminant >= 0) & (distance > 0.01) & (distance < depth[rect])
+        scaled = origin + rays[visible] * distance[visible, None]
+        normals = scaled / radii
+        normals /= np.linalg.norm(normals, axis=1, keepdims=True)
+        light = 0.59 + 0.41 * np.maximum(0, normals @ sun)
+        x, y, z = scaled.T
+        fine = 0.9 + 0.13 * np.sin(17 * x + 23 * y) * np.cos(21 * z - 6 * y)
+        frame[rect][visible] = np.uint8(
+            (rgb * (light * fine)[:, None]) ** (1 / 2.2) * 255
+        )
+        depth[rect][visible] = distance[visible]
 
 
 class StoopRailings:
@@ -1438,14 +1442,14 @@ class StreetUtilities:
 
 
 class StreetTrees:
-    """Sparse deciduous street trees with connected, tapering branch segments."""
+    """Sparse deciduous trees with connected branches and optional foliage."""
 
     pit_width = 0.72
     pit_length = 0.92
     soil_top = 0.141
     sun = np.array((RoofShadows.sun_x, RoofShadows.sun_y, RoofShadows.sun_z))
 
-    def __init__(self, seed, half, block, utilities, sun=SUN):
+    def __init__(self, seed, half, block, utilities, sun=SUN, *, leaf_on=False):
         rng = random.Random(f"street-trees:{seed}")
         self.sun = np.array(sun)
         self.side = -utilities.side if utilities is not None else rng.choice((-1, 1))
@@ -1477,6 +1481,60 @@ class StreetTrees:
             )
             for a, b, r in self.branches
         ]
+        self.leaves = []
+        self.projected_leaves = []
+        if leaf_on:
+            self.leaf_out(seed)
+
+    def leaf_out(self, seed):
+        rng = random.Random(f"tree-leaves:{seed}")
+        projection = np.column_stack((np.eye(2), -self.sun[:2] / self.sun[2]))
+        facade_limit = self.branch_limit + 0.01
+        for _, tip, thickness in self.branches:
+            if thickness > 0.008 or rng.random() < 0.18:
+                continue
+            angle = rng.uniform(0, math.tau)
+            for lobe in range(3):
+                heading = angle + lobe * math.tau / 3
+                radii = np.array(
+                    (
+                        rng.uniform(0.23, 0.36),
+                        rng.uniform(0.23, 0.38),
+                        rng.uniform(0.20, 0.33),
+                    )
+                )
+                offset = np.array(
+                    (
+                        0.17 * math.cos(heading),
+                        0.18 * math.sin(heading),
+                        rng.uniform(-0.10, 0.13),
+                    )
+                )
+                x_limit = facade_limit - radii[0]
+                offset[0] = np.clip(tip[0] + offset[0], -x_limit, x_limit) - tip[0]
+                yz_length = max(1e-8, np.linalg.norm(offset[1:] / radii[1:]))
+                yz_room = math.sqrt(max(0, 1 - (offset[0] / radii[0]) ** 2))
+                offset[1:] *= min(1, 0.9 * yz_room / yz_length)
+                center = tip + offset
+                rgb = np.array(
+                    rng.choice(
+                        (
+                            (0.068, 0.139, 0.043),
+                            (0.102, 0.182, 0.056),
+                            (0.142, 0.206, 0.066),
+                        )
+                    )
+                )
+                self.leaves.append((center, radii, rgb))
+                axes = projection * radii
+                ellipse = axes @ axes.T
+                self.projected_leaves.append(
+                    (
+                        projection @ center,
+                        np.sqrt(np.diag(ellipse)),
+                        np.linalg.inv(ellipse),
+                    )
+                )
 
     def grow(self, root, rng):
         def branch(start, angle, reach, rise, radius):
@@ -1534,6 +1592,7 @@ class StreetTrees:
             light = 0.95 - 0.25 * (gap[visible] @ self.sun) / radius
             frame[rect][visible] = np.uint8(light[:, None] * (82, 73, 62))
             depth[rect][visible] = t[visible]
+        draw_leaf_volumes(self.leaves, camera, frame, depth, self.sun)
 
     def shadow_mask(self, points):
         # Project the branches and the receiver into the same horizontal plane.
@@ -1552,6 +1611,19 @@ class StreetTrees:
             along = np.clip((offset @ axis) / max(axis @ axis, 1e-12), 0, 1)
             near = offset - along[:, None] * axis
             shadow[next_points] = np.sum(near * near, axis=1) <= radius**2
+        for center, extent, inverse in self.projected_leaves:
+            low, high = center - extent, center + extent
+            next_points = (
+                ~shadow
+                & (x >= low[0])
+                & (x <= high[0])
+                & (y >= low[1])
+                & (y <= high[1])
+            )
+            if not next_points.any():
+                continue
+            offset = ground[next_points] - center
+            shadow[next_points] = np.sum((offset @ inverse) * offset, axis=1) <= 1
         return shadow
 
 
@@ -1569,6 +1641,7 @@ def render(
     masonry_weathering=False,
     recessed_windows=False,
     leaf_off_trees=False,
+    leaf_on_trees=False,
     front_gardens=False,
     parked_cars=False,
     varied_cars=False,
@@ -1615,7 +1688,11 @@ def render(
         along=camera_along,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
-    trees = StreetTrees(seed, half, block, utilities, sun) if leaf_off_trees else None
+    trees = (
+        StreetTrees(seed, half, block, utilities, sun, leaf_on=leaf_on_trees)
+        if leaf_off_trees or leaf_on_trees
+        else None
+    )
     cars = None
     if parked_cars or varied_cars:
         # The baseline corpus build only needs this module's default renderer.
@@ -1624,7 +1701,7 @@ def render(
         cars = ParkedCars(seed, half, sun, varied=varied_cars)
     shadows = (
         RoofShadows(block, trees, cars.shadow_masses if cars else (), sun)
-        if roof_shadows or custom_sun is not None
+        if roof_shadows or custom_sun is not None or leaf_on_trees
         else None
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
@@ -1916,6 +1993,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Paint faded pedestrian stripes at the open far crossing",
     )
+    parser.add_argument(
+        "--leaf-on-trees",
+        action="store_true",
+        help="Add a light spring canopy to the street trees",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1945,6 +2027,7 @@ if __name__ == "__main__":
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
         leaf_off_trees=args.leaf_off_trees,
+        leaf_on_trees=args.leaf_on_trees,
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
         varied_cars=args.varied_cars,
