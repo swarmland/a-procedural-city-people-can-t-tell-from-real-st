@@ -93,3 +93,12 @@ Pass `--leaf-off-trees` to add sparse deciduous trees in curbside planting pits.
 python render_street.py --seed 174 --heading 35 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --output trees.png
 python render_street.py --seed 179 --narrow --heading 33 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --output narrow-trees.png
 ```
+
+## Add shallow front gardens
+
+Pass `--front-gardens` to set back groups of rowhouses behind low retaining walls and planted strips. Each garden has a paved path aligned with its stoop. The [matched views](examples/front-gardens.jpg) show the gardens on the right.
+
+```sh
+python render_street.py --seed 204 --heading 48 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --output gardens.png
+python render_street.py --seed 209 --narrow --heading 52 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --output narrow-gardens.png
+```
