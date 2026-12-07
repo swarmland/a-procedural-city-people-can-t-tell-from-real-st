@@ -139,3 +139,12 @@ Pass `--brick-filtering` to average mortar over the projected pixel footprint on
 python render_street.py --seed 283 --heading 56 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --output brick.png
 python render_street.py --seed 293 --narrow --heading 43 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --output narrow-brick.png
 ```
+
+## Sidewalk slab tone and joints
+
+Pass `--sidewalk-slabs` for varied concrete, shallow-looking joints and subtle curbside dirt. The walking surface remains continuous through each joint. In the [matched views](examples/sidewalk-slabs.jpg), the treatment is on the right.
+
+```sh
+python render_street.py --seed 303 --heading 57 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --output sidewalk.png
+python render_street.py --seed 313 --narrow --heading 43 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --output narrow-sidewalk.png
+```

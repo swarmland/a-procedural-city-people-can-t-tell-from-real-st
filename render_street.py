@@ -20,6 +20,7 @@ BRICK_COURSE = 0.073
 BRICK_WIDTH = 0.21
 MORTAR_BED = 0.006
 MORTAR_HEAD = 0.036
+SIDEWALK_SLABS = range(-10, 62)
 
 
 def daylight_direction(azimuth, altitude):
@@ -159,7 +160,13 @@ def front_garden(detail, start, width, setback, doorway, stair_width):
 
 
 def build(
-    seed, narrow, *, varied_stoops=False, recessed_windows=False, front_gardens=False
+    seed,
+    narrow,
+    *,
+    varied_stoops=False,
+    recessed_windows=False,
+    front_gardens=False,
+    sidewalk_slabs=False,
 ):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
@@ -209,8 +216,15 @@ def build(
         )
     block.box(road, 0, 48, -0.3, 250, 250, 0.3)
     for side in (-1, 1):
-        for j in range(-10, 62):
-            block.box(concrete, side * (half + walk / 2), 2 * j, 0, walk, 1.985, 0.14)
+        if sidewalk_slabs:
+            center = SIDEWALK_SLABS[0] + SIDEWALK_SLABS[-1]
+            span = 2 * len(SIDEWALK_SLABS)
+            block.box(concrete, side * (half + walk / 2), center, 0, walk, span, 0.14)
+        for j in SIDEWALK_SLABS:
+            if not sidewalk_slabs:
+                block.box(
+                    concrete, side * (half + walk / 2), 2 * j, 0, walk, 1.985, 0.14
+                )
             block.box(stone, side * (half + 0.065), 2 * j, 0, 0.13, 1.99, 0.155)
 
         first_house = len(block.boxes)
@@ -460,6 +474,29 @@ def shade(
 def sky_color(vertical_direction):
     elevation = np.clip(vertical_direction, 0, 0.5) * 2
     return np.array((221, 225, 223)) + elevation[..., None] * np.array((-66, -34, -9))
+
+
+class SidewalkSlabs:
+    """Tone and recessed-looking joints on a continuous concrete surface."""
+
+    def __init__(self, seed, half):
+        self.curb_edge = half + 0.13
+        rng = random.Random(f"sidewalk-slabs:{seed}")
+        self.tones = np.array(
+            [[rng.uniform(-0.045, 0.045) for _ in SIDEWALK_SLABS] for _ in range(2)]
+        )
+
+    def color(self, shaded, points):
+        x, y, _ = points.T
+        slab = np.floor((y + 1) / 2).astype(int)
+        joint_distance = 1 - np.abs(y - 2 * slab)
+        joint = np.clip(1 - joint_distance / 0.042, 0, 1)
+        curb_distance = np.abs(x) - self.curb_edge
+        dirt = np.clip(1 - curb_distance / 0.38, 0, 1)
+        dirt *= 0.055 + 0.018 * np.sin(y * 1.8) + 0.012 * np.sin(y * 5.1 + x * 3)
+        index = np.clip(slab - SIDEWALK_SLABS.start, 0, len(SIDEWALK_SLABS) - 1)
+        tone = 1 + self.tones[(x > 0).astype(int), index] - 0.18 * joint - dirt
+        return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
 
 
 class MasonryWeathering:
@@ -1021,6 +1058,7 @@ def render(
     sun_altitude=None,
     facade_shadows=False,
     brick_filtering=False,
+    sidewalk_slabs=False,
 ):
     custom_sun = daylight_direction(sun_azimuth, sun_altitude)
     sun = SUN if custom_sun is None else custom_sun
@@ -1031,6 +1069,7 @@ def render(
         varied_stoops=varied_stoops,
         recessed_windows=recessed_windows,
         front_gardens=front_gardens,
+        sidewalk_slabs=sidewalk_slabs,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     trees = StreetTrees(seed, half, block, utilities, sun) if leaf_off_trees else None
@@ -1048,6 +1087,7 @@ def render(
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
+    sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
     reflections = FacadeReflections(block, half + 2.35, sun) if glazing else None
     trim_shadows = TrimShadows(block, sun) if facade_shadows else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
@@ -1107,6 +1147,13 @@ def render(
                     shaded = shade(mat, points, axis, sign, half, **shading)
                     if weathering is not None and mat.brick and axis < 2:
                         shaded = weathering.color(shaded, points, axis)
+                    if (
+                        sidewalk is not None
+                        and mat.name == "Sidewalk slabs"
+                        and axis == 2
+                        and sign == 1
+                    ):
+                        shaded = sidewalk.color(shaded, points)
                     if (
                         repairs is not None
                         and mat.name == "Weathered asphalt"
@@ -1215,6 +1262,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Filter mortar and brick detail using the projected pixel size",
     )
+    parser.add_argument(
+        "--sidewalk-slabs",
+        action="store_true",
+        help="Vary sidewalk concrete and shade the joints between slabs",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1241,4 +1293,5 @@ if __name__ == "__main__":
         sun_altitude=args.sun_altitude,
         facade_shadows=args.facade_shadows,
         brick_filtering=args.brick_filtering,
+        sidewalk_slabs=args.sidewalk_slabs,
     )
