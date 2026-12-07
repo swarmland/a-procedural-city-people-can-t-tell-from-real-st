@@ -33,7 +33,7 @@ The [comparison image](examples/window-glazing.jpg) shows the default glass on t
 
 ## Compare road repairs
 
-Pass `--road-repairs` to add seeded asphalt seams and flush utility covers on the road. Compare [the normal and narrow streets](examples/road-repairs.jpg) at the same seed and heading. The left column shows the default render, and the right column shows the road treatment. The public study deck remains frozen.
+Pass `--road-repairs` to add seeded asphalt patches, feathered seams and flush utility covers. The [matched road crops](examples/asphalt-seams.jpg) show the earlier treatment on the left and the weathered patches on the right, using the same seeds, headings and lighting settings.
 
 ```sh
 python render_street.py --seed 71 --heading 31 --road-repairs --output road-repairs.png
