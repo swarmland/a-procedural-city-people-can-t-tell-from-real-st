@@ -157,3 +157,12 @@ Pass `--door-details` for inset panel profiles, a varied latch side and two hard
 python render_street.py --seed 331 --heading 79 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --output doors.png
 python render_street.py --seed 347 --narrow --heading 63 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --output narrow-doors.png
 ```
+
+## Pedestrian camera framing
+
+Set `--camera-height` to 0.9–2.2 metres, `--camera-pitch` to −15–15 degrees, and `--horizontal-fov` to 40–95 degrees. Positive pitch looks up. With the options omitted, the camera retains its original 1.79 m height, slight upward tilt, and 68° field of view. The [matched views](examples/camera-framing.jpg) show the custom settings on the right.
+
+```sh
+python render_street.py --seed 359 --heading 64 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --camera-height 1.6 --camera-pitch -5 --horizontal-fov 79 --output wide-view.png
+python render_street.py --seed 367 --narrow --heading 63 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --camera-height 1.48 --camera-pitch 3 --horizontal-fov 55 --output tight-view.png
+```
