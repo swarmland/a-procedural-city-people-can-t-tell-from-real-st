@@ -326,3 +326,12 @@ Pass `--curb-drains` to add four rectangular grates in the asphalt beside the cu
 python render_street.py --seed 557 --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --curb-drains --output curb-drains.png
 python render_street.py --seed 563 --narrow --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --curb-drains --output narrow-curb-drains.png
 ```
+
+## Number the rowhouse doors
+
+Pass `--door-numbers` to add small numbered plaques below the glass on the first block's doors. Odd and even numbers run along opposite sidewalks. See the [matched door crops](examples/door-numbers.jpg) for views from both sides of the street.
+
+```bash
+python render_street.py --seed 571 --heading 84 --camera-along 12 --camera-height 1.7 --camera-pitch 1 --horizontal-fov 45 --sun-azimuth 250 --sun-altitude 42 --detailed-street --door-numbers --output door-numbers.png
+python render_street.py --seed 577 --narrow --heading 82 --camera-along 15 --camera-sidewalk right --camera-height 1.7 --camera-pitch 1 --horizontal-fov 45 --sun-azimuth 70 --sun-altitude 42 --detailed-street --door-numbers --output narrow-door-numbers.png
+```

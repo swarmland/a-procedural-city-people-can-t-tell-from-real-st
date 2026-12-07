@@ -154,6 +154,7 @@ class Block:
         self.railings = None
         self.shrubs = None
         self.curb_ramps = []
+        self.door_numbers = None
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -527,6 +528,7 @@ def build(
     open_cross_street=False,
     garden_shrubs=False,
     curb_ramps=False,
+    door_numbers=False,
 ):
     open_cross_street = open_cross_street or curb_ramps
     rng = random.Random(seed)
@@ -538,6 +540,8 @@ def build(
         block.railings = StoopRailings()
     if garden_shrubs:
         block.shrubs = GardenShrubs(seed)
+    if door_numbers:
+        block.door_numbers = DoorNumbers(seed)
     road = Material("Weathered asphalt", (0.080, 0.078, 0.074), 40)
     concrete = Material("Sidewalk slabs", (0.42, 0.38, 0.32), 9)
     stone = Material("Limestone", (0.55, 0.48, 0.38), 18)
@@ -709,6 +713,8 @@ def build(
                                 latch_side=door_rng.choice((-1, 1)),
                                 brass=door_rng.choice((False, True)),
                             )
+                        if block.door_numbers is not None:
+                            block.door_numbers.add(detail, side, lot, y)
                         for step in range(steps):
                             depth = (steps - step) * tread
                             detail(
@@ -1387,6 +1393,48 @@ class CurbDrains:
         return np.uint8(shaded * (1 - attenuation[:, None]) + 0.5)
 
 
+def face_label_opacity(points, bitmap, low, high, axis, sign):
+    horizontal = 1 - axis
+    across = (points[:, horizontal] - low[horizontal]) / (
+        high[horizontal] - low[horizontal]
+    )
+    rightward = sign if axis == 0 else -sign
+    if rightward < 0:
+        across = 1 - across
+    vertical = (high[2] - points[:, 2]) / (high[2] - low[2])
+    return sample_field(
+        bitmap, across * (bitmap.shape[0] - 1), vertical * (bitmap.shape[1] - 1)
+    )[:, None]
+
+
+class DoorNumbers:
+    """Street-facing number plates on the painted part of each rowhouse door."""
+
+    def __init__(self, seed):
+        self.first = 100 * random.Random(f"door-numbers:{seed}").randrange(2, 10)
+        self.font = ImageFont.load_default(size=39)
+        self.labels = {}
+
+    def add(self, detail, side, lot, y):
+        number = self.first + 2 * lot + (side < 0)
+        name = f"House number {number}"
+        bitmap = Image.new("L", (100, 46))
+        draw = ImageDraw.Draw(bitmap)
+        draw.rectangle((3, 3, 96, 42), outline=92, width=2)
+        draw.text((50, 22), str(number), fill=255, font=self.font, anchor="mm")
+        self.labels[name] = np.asarray(bitmap).T / 255
+        plate = Material(name, (0.037, 0.034, 0.030))
+        detail(plate, 0.155, y, 1.53, 0.005, 0.25, 0.11)
+
+    def color(self, shaded, points, material, low, high, axis, sign):
+        bitmap = self.labels.get(material.name)
+        if bitmap is None or axis != 0 or sign * low[0] >= 0:
+            return shaded
+        opacity = face_label_opacity(points, bitmap, low, high, axis, sign)
+        text = np.minimum(224, 2.45 * shaded + 37)
+        return np.uint8(shaded + opacity * (text - shaded))
+
+
 class StreetSigns:
     """Two-sided street names above the sidewalk at the far crossing."""
 
@@ -1422,18 +1470,7 @@ class StreetSigns:
         label = self.labels.get(material.name)
         if label is None or axis != label[0]:
             return shaded
-        bitmap = label[1]
-        horizontal = 1 - axis
-        across = (points[:, horizontal] - low[horizontal]) / (
-            high[horizontal] - low[horizontal]
-        )
-        rightward = sign if axis == 0 else -sign
-        if rightward < 0:
-            across = 1 - across
-        vertical = (high[2] - points[:, 2]) / (high[2] - low[2])
-        opacity = sample_field(
-            bitmap, across * (bitmap.shape[0] - 1), vertical * (bitmap.shape[1] - 1)
-        )[:, None]
+        opacity = face_label_opacity(points, label[1], low, high, axis, sign)
         text = np.minimum(236, 1.6 * np.max(shaded, axis=1, keepdims=True) + 38)
         return np.uint8(shaded + opacity * (text - shaded))
 
@@ -1893,6 +1930,7 @@ def render(
     street_signs=False,
     curb_ramps=False,
     curb_drains=False,
+    door_numbers=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1918,6 +1956,7 @@ def render(
         or curb_drains,
         garden_shrubs=garden_shrubs,
         curb_ramps=curb_ramps,
+        door_numbers=door_numbers,
     )
     camera = Camera(
         half,
@@ -2038,6 +2077,10 @@ def render(
                     shaded = shade(mat, points, axis, sign, half, **shading)
                     if signs is not None:
                         shaded = signs.color(shaded, points, mat, low, high, axis, sign)
+                    if block.door_numbers is not None:
+                        shaded = block.door_numbers.color(
+                            shaded, points, mat, low, high, axis, sign
+                        )
                     if weathering is not None and mat.brick and axis < 2:
                         shaded = weathering.color(shaded, points, axis)
                     if (
@@ -2279,6 +2322,11 @@ if __name__ == "__main__":
         help="Add flush storm-drain grates beside the open far crossing",
     )
     parser.add_argument(
+        "--door-numbers",
+        action="store_true",
+        help="Add numbered plaques to the rowhouse entrances",
+    )
+    parser.add_argument(
         "--soft-roof-shadows",
         action="store_true",
         help="Soften geometric shadow edges on the pavement",
@@ -2333,6 +2381,7 @@ if __name__ == "__main__":
         street_signs=args.street_signs,
         curb_ramps=args.curb_ramps,
         curb_drains=args.curb_drains,
+        door_numbers=args.door_numbers,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
