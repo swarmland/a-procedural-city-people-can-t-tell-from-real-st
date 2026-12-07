@@ -57,3 +57,12 @@ Pass `--varied-stoops` to choose an outer entrance bay and a three- or four-step
 python render_street.py --seed 83 --heading 76 --varied-stoops --output stoops.png
 python render_street.py --seed 97 --narrow --heading 73 --varied-stoops --output narrow-stoops.png
 ```
+
+## Add curbside utilities
+
+Pass `--street-utilities` to render a seeded row of timber poles and sagging overhead cables. The [matched comparison](examples/street-utilities.jpg) shows the utilities on the right, with the same camera and other renderer settings on both sides.
+
+```sh
+python render_street.py --seed 103 --heading 32 --glazing --road-repairs --roof-shadows --varied-stoops --street-utilities --output utilities.png
+python render_street.py --seed 131 --narrow --heading 32 --glazing --road-repairs --roof-shadows --varied-stoops --street-utilities --output narrow-utilities.png
+```
