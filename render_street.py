@@ -1809,6 +1809,56 @@ class GutterLeaves:
         return result
 
 
+class TreePitMulch:
+    """Seeded wood fragments shaded into the existing tree-pit soil."""
+
+    def __init__(self, seed, block):
+        self.chips = {}
+        for box_index, (low, high, mat) in enumerate(block.boxes):
+            if mat.name != "Tree pit soil":
+                continue
+            rng = random.Random(f"tree-pit-mulch:{seed}:{low[0]}:{low[1]}")
+            pieces = []
+            for _ in range(96):
+                angle = rng.uniform(0, math.tau)
+                pieces.append(
+                    (
+                        rng.uniform(low[0], high[0]),
+                        rng.uniform(low[1], high[1]),
+                        math.cos(angle),
+                        math.sin(angle),
+                        rng.uniform(0.021, 0.054),
+                        rng.uniform(0.007, 0.019),
+                        rng.uniform(0.08, 0.29),
+                    )
+                )
+            self.chips[box_index] = pieces
+
+    def color(self, shaded, points, footprint, box_index):
+        x, y = points[:, :2].T
+        span_x, span_y = footprint[:, :2].T
+        detail = np.clip(1 - np.maximum(span_x, span_y) / 0.23, 0, 1)
+        if not detail.any():
+            return shaded
+        relief = np.full(len(points), -0.06)
+        for cx, cy, cosine, sine, half_length, half_width, brightness in self.chips[
+            box_index
+        ]:
+            dx, dy = x - cx, y - cy
+            along = np.abs(dx * cosine + dy * sine) / half_length
+            across = np.abs(dy * cosine - dx * sine) / half_width
+            # Crop the corners of the elongated rectangular chip.
+            edge = 1 - np.maximum.reduce((along, across, (along + across) / 1.55))
+            filter_width = np.maximum(
+                0.08, (span_x * abs(sine) + span_y * abs(cosine)) / (2 * half_width)
+            )
+            coverage = np.clip(0.5 + edge / filter_width, 0, 1)
+            coverage *= 1 / np.maximum(1, filter_width)
+            relief += coverage * (brightness - relief)
+        tone = 1 + detail * relief
+        return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
+
+
 class CrosswalkPaint:
     """Faded pedestrian stripes on the four approaches to the far crossing."""
 
@@ -2694,6 +2744,7 @@ def render(
     leaf_on_trees=False,
     tree_bark=False,
     gutter_leaves=False,
+    tree_pit_mulch=False,
     clustered_foliage=False,
     front_gardens=False,
     parked_cars=False,
@@ -2827,6 +2878,7 @@ def render(
     repairs = RoadRepairs(seed, half) if road_repairs else None
     damp = DampAsphalt(seed, half) if damp_asphalt else None
     litter = GutterLeaves(seed, half, block) if gutter_leaves else None
+    mulch = TreePitMulch(seed, block) if tree_pit_mulch and trees is not None else None
     crosswalks = CrosswalkPaint(seed, half) if marked_crosswalks else None
     drains = CurbDrains(half) if curb_drains else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
@@ -2996,6 +3048,16 @@ def render(
                         and sign == 1
                     ):
                         shaded = sidewalk.color(shaded, points)
+                    if (
+                        mulch is not None
+                        and box_index in mulch.chips
+                        and axis == 2
+                        and sign == 1
+                    ):
+                        footprint = camera.pixel_footprint(
+                            rays[visible], t[visible], axis
+                        )
+                        shaded = mulch.color(shaded, points, footprint, box_index)
                     if road_surface:
                         if damp is not None:
                             shaded = damp.color(
@@ -3127,6 +3189,11 @@ if __name__ == "__main__":
         "--gutter-leaves",
         action="store_true",
         help="Scatter fallen leaves in the asphalt gutter beside street trees",
+    )
+    parser.add_argument(
+        "--tree-pit-mulch",
+        action="store_true",
+        help="Add a mulch texture to the soil around existing street trees",
     )
     parser.add_argument(
         "--front-gardens",
@@ -3375,6 +3442,7 @@ if __name__ == "__main__":
         leaf_on_trees=args.leaf_on_trees,
         tree_bark=args.tree_bark,
         gutter_leaves=args.gutter_leaves,
+        tree_pit_mulch=args.tree_pit_mulch,
         clustered_foliage=args.clustered_foliage,
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
