@@ -11,3 +11,8 @@ Photographs by Carol M. Highsmith, Library of Congress, Prints and Photographs D
 | Landscaped South Philadelphia front yard | [2019689183](https://www.loc.gov/item/2019689183/) | LC-DIG-highsm-56759 | [JPEG](https://tile.loc.gov/storage-services/service/pnp/highsm/56700/56759v.jpg) |
 
 The generated set uses two front-on headings, two views down the sidewalk and one oblique view across the street. It matches broad framing and housing type. Cars, foliage, lighting and facade detail remain visual differences in this first baseline.
+
+
+## Verify the source files
+
+The corpus builder checks the five archived source JPEGs against [SHA256SUMS](SHA256SUMS) before rendering. To repeat the source check manually from this directory, run `shasum -a 256 -c SHA256SUMS`. If a derivative changes, verify its item record and intended crop before updating the manifest. Changed study pixels produce a new version, which the scoring service tracks separately.

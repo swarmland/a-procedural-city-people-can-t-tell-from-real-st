@@ -1,6 +1,7 @@
 """Prepare balanced street stimuli in a new directory for the blind-test service."""
 
 import argparse
+import hashlib
 import io
 import struct
 import tempfile
@@ -53,11 +54,30 @@ def normalize(source, dest):
     )
 
 
+def verify_reference_photos(sources):
+    """Require the original bytes documented for the current trial photographs."""
+    manifest = sources / "SHA256SUMS"
+    entries = [
+        line.split() for line in manifest.read_text().splitlines() if line.strip()
+    ]
+    expected = {path: digest for digest, path in entries}
+    names = {f"{photo}.jpg" for photo, _, _ in VIEWS}
+    if set(expected) != names or len(entries) != len(names):
+        raise ValueError(
+            "The reference photo manifest must contain each selected photo exactly once"
+        )
+    for name in sorted(names):
+        actual = hashlib.sha256((sources / name).read_bytes()).hexdigest()
+        if actual != expected[name]:
+            raise ValueError(f"Reference photo differs from its recorded bytes: {name}")
+
+
 def prepare(output):
     if output.exists():
         raise FileExistsError(f"Choose a new output directory: {output}")
     output.parent.mkdir(parents=True, exist_ok=True)
     sources = Path(__file__).resolve().parent / "reference" / "philadelphia"
+    verify_reference_photos(sources)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         staging = Path(tmp) / "corpus"
         for label in ("photo", "generated"):
