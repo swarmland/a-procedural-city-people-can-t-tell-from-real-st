@@ -308,3 +308,12 @@ Pass `--soft-roof-shadows` to average the geometric pavement shadow across five 
 python render_street.py --seed 533 --heading 41 --sun-azimuth 72 --sun-altitude 48 --camera-height 1.7 --camera-pitch -4 --horizontal-fov 67 --detailed-street --garden-shrubs --leaf-on-trees --soft-roof-shadows --output soft-shadows.png
 python render_street.py --seed 537 --narrow --heading 50 --sun-azimuth 72 --sun-altitude 63 --camera-height 1.7 --camera-pitch -4 --horizontal-fov 67 --detailed-street --garden-shrubs --leaf-on-trees --soft-roof-shadows --output narrow-soft-shadows.png
 ```
+
+## Add curb ramps at the far crossing
+
+Pass `--curb-ramps` to open the far crossing and slope four sidewalk ends down to the asphalt. The corner posts stand on level strips beside the ramps. The [matched crossing crops](examples/curb-ramps.jpg) show the ramps on the right.
+
+```bash
+python render_street.py --seed 541 --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --output curb-ramps.png
+python render_street.py --seed 547 --narrow --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --output narrow-curb-ramps.png
+```
