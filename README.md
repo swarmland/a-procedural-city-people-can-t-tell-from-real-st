@@ -372,6 +372,15 @@ python render_street.py --seed 607 --heading 34 --camera-along 4 --camera-height
 python render_street.py --seed 617 --narrow --heading 26 --camera-along -4 --camera-sidewalk right --camera-height 1.67 --camera-pitch 7 --horizontal-fov 63 --sun-azimuth 80 --sun-altitude 47 --detailed-street --leaf-on-trees --street-lamps --output narrow-street-lamps.png
 ```
 
+## Connect utility poles to nearby rowhouses
+
+Pass `--utility-drops` with `--street-utilities` or `--street-lamps` to run a few thin cables from existing poles to brick between the window rows. The [matched street crops](examples/utility-drops.jpg) show the added drops on the right.
+
+```bash
+python render_street.py --seed 1061 --camera-sidewalk right --camera-along 8 --heading 0 --camera-height 1.55 --camera-pitch 14 --horizontal-fov 82 --sun-azimuth 245 --sun-altitude 43 --detailed-street --street-lamps --entry-lanterns --utility-drops --output standard-utility-drops.png
+python render_street.py --seed 1093 --narrow --camera-sidewalk left --camera-along 6 --heading 0 --camera-height 1.55 --camera-pitch 14 --horizontal-fov 82 --sun-azimuth 105 --sun-altitude 40 --detailed-street --street-lamps --entry-lanterns --utility-drops --output narrow-utility-drops.png
+```
+
 ## Break spring crowns into smaller clusters
 
 Pass `--clustered-foliage` for smaller overlapping clumps on the spring trees. The same clumps shape the pavement shadows. The [matched canopy crops](examples/clustered-foliage.jpg) show the clustered version on the right.

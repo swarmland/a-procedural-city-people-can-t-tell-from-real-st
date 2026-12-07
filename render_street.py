@@ -2453,9 +2453,10 @@ class StreetUtilities:
 
     pole_width = 0.20
     cable_radius = 0.016
+    drop_radius = 0.011
     lamp_arm_radius = 0.036
 
-    def __init__(self, seed, half, block, *, lamps=False):
+    def __init__(self, seed, half, block, *, lamps=False, drops=False):
         rng = random.Random(f"street-utilities:{seed}")
         side = rng.choice((-1, 1))
         self.side = side
@@ -2488,6 +2489,67 @@ class StreetUtilities:
         self.lamp_arms = []
         if lamps:
             self.add_lamps(block)
+        self.drops = self.service_drops(block) if drops else []
+
+    def service_drops(self, block):
+        brickwork = [box for box in block.frontages[self.side] if box[2].brick]
+        timber = [box for box in block.boxes if box[2].name == "Utility timber"]
+        steps = np.linspace(0, 1, 13)
+        sag = 4 * steps * (1 - steps) * 0.24
+        drops = []
+        for i, (x, y, top) in enumerate(self.poles[1::2]):
+            pole = next(low for low, high, _ in timber if low[1] < y < high[1])
+            start = np.array((x + self.side * 0.086, y, top - 0.88))
+            toward = 1 if i % 2 == 0 else -1
+            for offset in (1.5 * toward, 0.0, -1.5 * toward):
+                target_y = y + offset
+                target_z = 3.22
+                candidates = [
+                    (low, high, low[0] if self.side > 0 else high[0])
+                    for low, high, _ in brickwork
+                    if low[1] + 0.25 < target_y < high[1] - 0.25
+                    and low[2] + 0.08 < target_z < high[2] - 0.08
+                ]
+                if not candidates:
+                    continue
+                receiver, _, face_x = min(candidates, key=lambda box: abs(box[2]))
+                end = np.array((face_x + self.side * 0.016, target_y, target_z))
+                line = start + steps[:, None] * (end - start)
+                line[:, 2] -= sag
+                if self.drop_is_clear(line, block.boxes, pole, receiver):
+                    drops.append(line)
+                    break
+        return drops
+
+    def drop_is_clear(self, line, boxes, pole, receiver):
+        lo = line.min(axis=0) - self.drop_radius
+        hi = line.max(axis=0) + self.drop_radius
+        obstacles = [
+            (low - self.drop_radius, high + self.drop_radius)
+            for low, high, _ in boxes
+            if low is not pole
+            and low is not receiver
+            and np.all(low <= hi)
+            and np.all(high >= lo)
+        ]
+        if not obstacles:
+            return True
+        low, high = np.asarray(obstacles).transpose(1, 0, 2)
+        for start, end in pairwise(line):
+            direction = end - start
+            moving = direction != 0
+            stationary = np.all(
+                (low[:, ~moving] <= start[~moving])
+                & (start[~moving] <= high[:, ~moving]),
+                axis=1,
+            )
+            a = (low[:, moving] - start[moving]) / direction[moving]
+            b = (high[:, moving] - start[moving]) / direction[moving]
+            enter = np.maximum(0, np.minimum(a, b).max(axis=1))
+            leave = np.minimum(1, np.maximum(a, b).min(axis=1))
+            if np.any(stationary & (enter <= leave)):
+                return False
+        return True
 
     def add_lamps(self, block):
         steel = Material("Lamp housing", (0.22, 0.23, 0.23), 10)
@@ -2507,13 +2569,17 @@ class StreetUtilities:
             )
 
     def draw(self, camera, frame, depth, sun=SUN):
-        for cable in self.cables:
-            for start, end in pairwise(cable):
-                hit = segment_hit(camera, depth, start, end, self.cable_radius)
-                if hit is not None:
-                    rect, visible, t, _ = hit
-                    frame[rect][visible] = (54, 49, 44)
-                    depth[rect][visible] = t[visible]
+        for lines, radius, color in (
+            (self.cables, self.cable_radius, (54, 49, 44)),
+            (self.drops, self.drop_radius, (63, 57, 51)),
+        ):
+            for cable in lines:
+                for start, end in pairwise(cable):
+                    hit = segment_hit(camera, depth, start, end, radius)
+                    if hit is not None:
+                        rect, visible, t, _ = hit
+                        frame[rect][visible] = color
+                        depth[rect][visible] = t[visible]
         for start, end in self.lamp_arms:
             hit = segment_hit(camera, depth, start, end, self.lamp_arm_radius)
             if hit is not None:
@@ -2791,6 +2857,7 @@ def render(
     curb_weathering=False,
     street_utilities=False,
     street_lamps=False,
+    utility_drops=False,
     masonry_weathering=False,
     recessed_windows=False,
     basement_windows=False,
@@ -2878,7 +2945,7 @@ def render(
         sidewalk=camera_sidewalk,
     )
     utilities = (
-        StreetUtilities(seed, half, block, lamps=street_lamps)
+        StreetUtilities(seed, half, block, lamps=street_lamps, drops=utility_drops)
         if street_utilities or street_lamps
         else None
     )
@@ -3230,6 +3297,11 @@ if __name__ == "__main__":
         help="Add unlit streetlights to alternate utility poles",
     )
     parser.add_argument(
+        "--utility-drops",
+        action="store_true",
+        help="Connect selected existing utility poles to nearby rowhouses",
+    )
+    parser.add_argument(
         "--masonry-weathering",
         action="store_true",
         help="Add seeded weathering to exposed brick walls",
@@ -3510,6 +3582,7 @@ if __name__ == "__main__":
         curb_weathering=args.curb_weathering,
         street_utilities=args.street_utilities,
         street_lamps=args.street_lamps,
+        utility_drops=args.utility_drops,
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
         basement_windows=args.basement_windows,
