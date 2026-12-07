@@ -156,6 +156,7 @@ class Block:
         self.curb_ramps = []
         self.door_numbers = None
         self.stoop_steps = set()
+        self.window_box_leaves = []
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -307,6 +308,36 @@ def add_entry_lantern(detail, center):
         (0.127, 1.996, 0.062, 0.077, 0.018),
     ):
         detail(metal, depth, center, z, thickness, span, height)
+
+
+def add_window_box(detail, side, wall, y, z, rng, leaves):
+    iron = Material("Window box bracket", (0.055, 0.051, 0.049), 12)
+    wood = Material(
+        "Window box wood",
+        rng.choice(((0.15, 0.20, 0.15), (0.23, 0.13, 0.09), (0.193, 0.18, 0.15))),
+        13,
+    )
+    soil = Material("Window box soil", (0.088, 0.065, 0.044), 17)
+    bottom = z - 0.14
+    for offset in (-0.24, 0.24):
+        detail(iron, 0.129, y + offset, bottom - 0.08, 0.262, 0.026, 0.08)
+    detail(wood, 0.265, y, bottom, 0.150, 0.78, 0.075)
+    detail(wood, 0.267, y, z - 0.066, 0.156, 0.82, 0.013)
+    detail(soil, 0.266, y, z - 0.065, 0.126, 0.73, 0.008)
+    for offset in (-0.28, -0.16, -0.04, 0.08, 0.20, 0.29):
+        depth = rng.uniform(0.238, 0.278)
+        center = np.array(
+            (side * (wall - depth), y + offset, z - rng.uniform(0.038, 0.047))
+        )
+        radii = np.array(
+            (
+                rng.uniform(0.025, 0.047),
+                rng.uniform(0.049, 0.070),
+                rng.uniform(0.022, 0.034),
+            )
+        )
+        tone = rng.uniform(0.77, 1.14)
+        leaves.append((center, radii, tone * np.array((0.105, 0.165, 0.054))))
 
 
 class GardenShrubs:
@@ -564,6 +595,7 @@ def build(
     sidewalk_slabs=False,
     door_details=False,
     entry_lanterns=False,
+    window_boxes=False,
     varied_rooflines=False,
     stoop_railings=False,
     open_cross_street=False,
@@ -577,6 +609,8 @@ def build(
     entrance_rng = random.Random(f"stoops:{seed}")
     door_rng = random.Random(f"door-details:{seed}") if door_details else None
     lantern_rng = random.Random(f"entry-lanterns:{seed}") if entry_lanterns else None
+    box_sites = random.Random(f"window-boxes:{seed}") if window_boxes else None
+    box_planting = random.Random(f"window-box-foliage:{seed}") if window_boxes else None
     roof_rng = random.Random(f"varied-rooflines:{seed}") if varied_rooflines else None
     block = Block()
     if stoop_railings:
@@ -789,6 +823,20 @@ def build(
                         detail(pane, 0.117, y, z + 0.075, 0.018, 0.86, 1.45)
                         detail(wood, 0.132, y, z + 0.77, 0.027, 0.88, 0.05)
                     detail(stone, 0.09, y, z - 0.075, 0.19, 1.17, 0.075)
+                    if (
+                        box_sites is not None
+                        and floor == 0
+                        and box_sites.random() < 0.38
+                    ):
+                        add_window_box(
+                            detail,
+                            side,
+                            wall,
+                            y,
+                            z,
+                            box_planting,
+                            block.window_box_leaves,
+                        )
                     detail(stone, 0.06, y, z + WINDOW_HEIGHT, 0.12, 1.14, 0.105)
             detail(iron, 0.08, start + 0.12, 0.14, 0.11, 0.11, height - 0.4)
             start += width
@@ -2195,6 +2243,7 @@ def render(
     sidewalk_slabs=False,
     door_details=False,
     entry_lanterns=False,
+    window_boxes=False,
     varied_rooflines=False,
     directional_clouds=False,
     stoop_railings=False,
@@ -2227,6 +2276,7 @@ def render(
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
         entry_lanterns=entry_lanterns,
+        window_boxes=window_boxes,
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
         open_cross_street=open_cross_street
@@ -2431,6 +2481,8 @@ def render(
         block.railings.draw(camera, frame, depth, sun)
     if block.shrubs is not None:
         block.shrubs.draw(camera, frame, depth, sun)
+    if block.window_box_leaves:
+        draw_leaf_volumes(block.window_box_leaves, camera, frame, depth, sun)
     if cars is not None:
 
         def reflected_sky(directions):
@@ -2563,6 +2615,11 @@ if __name__ == "__main__":
         "--entry-lanterns",
         action="store_true",
         help="Mount small unlit wall lanterns beside selected rowhouse doors",
+    )
+    parser.add_argument(
+        "--window-boxes",
+        action="store_true",
+        help="Add small planted troughs beneath selected ground-floor windows",
     )
     parser.add_argument(
         "--camera-height",
@@ -2741,6 +2798,7 @@ if __name__ == "__main__":
         sidewalk_slabs=args.sidewalk_slabs,
         door_details=args.door_details,
         entry_lanterns=args.entry_lanterns,
+        window_boxes=args.window_boxes,
         varied_rooflines=args.varied_rooflines,
         directional_clouds=args.directional_clouds,
         stoop_railings=args.stoop_railings,
