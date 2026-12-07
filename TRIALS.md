@@ -89,7 +89,7 @@ After cutoff, fetch issue metadata and select the numbers of genuine, eligible s
 
 ```sh
 gh api --paginate --slurp 'repos/swarmland/a-procedural-city-people-can-t-tell-from-real-st/issues?state=all&per_page=100' > issues.json
-python score_pages_ballots.py PRIVATE issues.json accepted.json --context "$RECRUITMENT_AND_COLLECTION_DATES"
+python score_pages_ballots.py PRIVATE issues.json accepted.json --cutoff 2026-12-14T23:59:00Z --context "$RECRUITMENT_AND_COLLECTION_DATES"
 ```
 
 Publish the corpus version, completed-session count, total and per-class correct / trial counts, and recruitment context. With no eligible completed submissions, leave the starting score pending. The static page gives the same experience for both classes. Public access makes intentional source lookup possible, so the comparison relies on participants following the instructions.

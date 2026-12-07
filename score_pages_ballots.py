@@ -5,12 +5,13 @@ import base64
 import json
 import re
 import subprocess
+from datetime import datetime
 from pathlib import Path
 
 MARKER = re.compile(r"<!-- street-study-ballot-v1 -->\s*([A-Za-z0-9+/=]+)\s*")
 
 
-def score(private, issues, accepted):
+def score(private, issues, accepted, cutoff):
     record = json.loads((private / "answers.json").read_text())
     version, truth = record["version"], record["labels"]
     if len(truth) != 10 or sum(truth) != 5 or not set(truth) <= {0, 1}:
@@ -24,6 +25,8 @@ def score(private, issues, accepted):
     totals = [{"correct": 0, "trials": 0} for _ in range(2)]
     for number in accepted:
         item = by_number[number]
+        if datetime.fromisoformat(item["created_at"]) >= cutoff:
+            raise ValueError(f"Issue {number}: ballot was created after the cutoff")
         author = item.get("user") or {}
         account = author.get("id")
         if author.get("type") != "User" or not account or account in users:
@@ -89,6 +92,9 @@ if __name__ == "__main__":
     parser.add_argument(
         "--context", required=True, help="Recruitment, cutoff and inclusion criteria"
     )
+    parser.add_argument(
+        "--cutoff", required=True, help="Announced UTC cutoff, in ISO 8601 format"
+    )
     args = parser.parse_args()
     if not args.context.strip():
         parser.error("Record the recruitment context and cutoff")
@@ -99,7 +105,12 @@ if __name__ == "__main__":
         else pages
     )
     try:
-        result = score(args.private, issues, json.loads(args.accepted.read_text()))
+        cutoff = datetime.fromisoformat(args.cutoff)
+        if cutoff.utcoffset() is None:
+            raise ValueError("Specify a timezone for the cutoff")
+        result = score(
+            args.private, issues, json.loads(args.accepted.read_text()), cutoff
+        )
     except (KeyError, ValueError) as error:
         parser.exit(1, f"{error}\n")
     print(json.dumps({**result, "collection_context": args.context}, indent=2))
