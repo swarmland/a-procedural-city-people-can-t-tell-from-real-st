@@ -157,6 +157,7 @@ class Block:
         self.door_numbers = None
         self.stoop_steps = set()
         self.window_box_leaves = []
+        self.storefront_label = None
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -441,7 +442,28 @@ class StoopRailings:
             depth[rect][visible] = distance[visible]
 
 
-def second_block_openings(block, origin, axis, sign, width, floors, door_bay, stone):
+def add_corner_storefront(detail, threshold):
+    millwork = Material("Storefront painted wood", (0.062, 0.126, 0.102), 11)
+    glazing = Material("Storefront display glass", (0.074, 0.111, 0.119))
+    brass = Material("Storefront brass", (0.28, 0.181, 0.082))
+    fascia = Material("Storefront fascia", (0.095, 0.164, 0.133), 9)
+    sill = Material("Storefront threshold", threshold.color, threshold.variation)
+    detail(millwork, 0, 0.285, 0.092, 0.094, 3.88, 2.10)
+    detail(sill, 0, 0.14, 0.33, 0.33, 1.16, 0.145)
+    detail(glazing, 0, 0.41, 0.112, 0.027, 0.76, 1.57)
+    detail(millwork, 0, 1.05, 0.126, 0.03, 0.79, 0.059)
+    detail(brass, 0.29, 1.08, 0.146, 0.026, 0.048, 0.18)
+    for x in (-1.18, 1.18):
+        detail(glazing, x, 0.762, 0.110, 0.025, 1.27, 1.32)
+        detail(millwork, x, 0.742, 0.13, 0.035, 1.33, 0.055)
+        detail(millwork, x, 0.793, 0.124, 0.03, 0.040, 1.25)
+    detail(fascia, 0, 2.151, 0.129, 0.041, 3.72, 0.277)
+    detail(millwork, 0, 2.428, 0.151, 0.064, 3.86, 0.053)
+
+
+def second_block_openings(
+    block, origin, axis, sign, width, floors, door_bay, stone, *, storefront=False
+):
     """Place shallow window and door details against either frontage axis."""
     glass = Material("Distant glazing", (0.068, 0.082, 0.085))
     frame = Material("Distant window frame", (0.49, 0.43, 0.35), 8)
@@ -456,9 +478,21 @@ def second_block_openings(block, origin, axis, sign, width, floors, door_bay, st
         sizes[axis] = depth
         block.box(mat, *center, z, *sizes, height)
 
+    if storefront:
+        add_corner_storefront(detail, threshold)
+        label = Image.new("L", (320, 46))
+        draw = ImageDraw.Draw(label)
+        draw.text(
+            (160, 22),
+            "CORNER MARKET",
+            fill=255,
+            font=ImageFont.load_default(size=34),
+            anchor="mm",
+        )
+        block.storefront_label = np.asarray(label).T / 255
     for bay in range(3):
         along = (bay - 1) * width * 0.29
-        for floor in range(floors):
+        for floor in range(1 if storefront else 0, floors):
             if floor == 0 and bay == door_bay:
                 detail(frame, along, 0.29, 0.09, 0.09, 1.10, 2.10)
                 detail(door, along, 0.29, 0.105, 0.035, 0.91, 1.99)
@@ -473,7 +507,16 @@ def second_block_openings(block, origin, axis, sign, width, floors, door_bay, st
 
 
 def build_cross_street(
-    block, half, walk, concrete, stone, bricks, rng, recessed, curb_ramps
+    block,
+    half,
+    walk,
+    concrete,
+    stone,
+    bricks,
+    rng,
+    recessed,
+    curb_ramps,
+    storefront_side,
 ):
     """Build corner frontages around an open crossing and a second block."""
     wall = half + walk
@@ -529,7 +572,15 @@ def build_cross_street(
             masonry(x, frontage + 3.5, 5, 7, height)
             block.box(stone, x, frontage - 0.05, height - 0.16, 5, 0.10, 0.16)
             second_block_openings(
-                block, (x, frontage), 1, -1, 5, floors, index % 3, stone
+                block,
+                (x, frontage),
+                1,
+                -1,
+                5,
+                floors,
+                index % 3,
+                stone,
+                storefront=side == storefront_side and index == 0,
             )
 
         start = frontage + 7
@@ -599,12 +650,13 @@ def build(
     varied_rooflines=False,
     stoop_railings=False,
     open_cross_street=False,
+    corner_storefront=False,
     garden_shrubs=False,
     garden_fences=False,
     curb_ramps=False,
     door_numbers=False,
 ):
-    open_cross_street = open_cross_street or curb_ramps
+    open_cross_street = open_cross_street or curb_ramps or corner_storefront
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     door_rng = random.Random(f"door-details:{seed}") if door_details else None
@@ -855,6 +907,7 @@ def build(
             rng,
             recessed_windows,
             curb_ramps,
+            (-1 if seed % 2 else 1) if corner_storefront else None,
         )
         build_background_blocks(block, seed, half, walk, concrete, recessed_windows)
     else:
@@ -2249,6 +2302,7 @@ def render(
     stoop_railings=False,
     window_shades=False,
     open_cross_street=False,
+    corner_storefront=False,
     garden_shrubs=False,
     garden_fences=False,
     marked_crosswalks=False,
@@ -2285,6 +2339,7 @@ def render(
         or curb_drains
         or second_block_trees,
         garden_shrubs=garden_shrubs,
+        corner_storefront=corner_storefront,
         garden_fences=garden_fences,
         curb_ramps=curb_ramps,
         door_numbers=door_numbers,
@@ -2426,6 +2481,14 @@ def render(
                     shaded = shade(mat, points, axis, sign, half, **shading)
                     if signs is not None:
                         shaded = signs.color(shaded, points, mat, low, high, axis, sign)
+                    if mat.name == "Storefront fascia" and axis == 1 and sign == -1:
+                        letters = face_label_opacity(
+                            points, block.storefront_label, low, high, axis, sign
+                        )
+                        shaded = np.uint8(
+                            shaded
+                            + letters * (np.minimum(230, 1.7 * shaded + 42) - shaded)
+                        )
                     if block.door_numbers is not None:
                         shaded = block.door_numbers.color(
                             shaded, points, mat, low, high, axis, sign
@@ -2696,6 +2759,11 @@ if __name__ == "__main__":
         help="Open the far intersection and render a second block",
     )
     parser.add_argument(
+        "--corner-storefront",
+        action="store_true",
+        help="Open the far crossing and give one corner a small market storefront",
+    )
+    parser.add_argument(
         "--garden-shrubs",
         action="store_true",
         help="Grow low shrubs inside front garden beds",
@@ -2804,6 +2872,7 @@ if __name__ == "__main__":
         stoop_railings=args.stoop_railings,
         window_shades=args.window_shades,
         open_cross_street=args.open_cross_street,
+        corner_storefront=args.corner_storefront,
         garden_shrubs=args.garden_shrubs,
         garden_fences=args.garden_fences,
         marked_crosswalks=args.marked_crosswalks,
