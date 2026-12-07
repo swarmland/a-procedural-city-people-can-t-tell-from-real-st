@@ -5,6 +5,7 @@ import numpy as np
 from render_street import (
     CROSS_STREET_FAR,
     CROSS_STREET_NEAR,
+    FAR_ROAD_END,
     SECOND_BLOCK_END,
     RoofShadows,
     build,
@@ -110,3 +111,39 @@ class OpenCrossStreetTest(unittest.TestCase):
                     )
             self.assertEqual(orientations, {0, 1})
             self.assertGreater(thresholds, 15)
+
+    def test_background_layers_leave_a_supported_continuation(self):
+        for narrow in (False, True):
+            for recessed in (False, True):
+                options = {"open_cross_street": True, "recessed_windows": recessed}
+                half, block = build(481, narrow, **options)
+                _, repeat = build(481, narrow, **options)
+                background = [
+                    (low, high, mat)
+                    for low, high, mat in block.boxes
+                    if mat.name == "Background masonry"
+                ]
+                self.assertEqual(
+                    [bounds_record(box) for box in background],
+                    [
+                        bounds_record(box)
+                        for box in repeat.boxes
+                        if box[2].name == "Background masonry"
+                    ],
+                )
+                ground_low, ground_high, _ = block.boxes[0]
+                self.assertEqual(ground_high[1], FAR_ROAD_END)
+                self.assertEqual(ground_high[2], 0)
+                self.assertGreater(len(background), 20)
+                self.assertTrue(any(low[1] < 225 for low, _, _ in background))
+                self.assertTrue(any(low[1] > 290 for low, _, _ in background))
+                shadow_masses = {
+                    (tuple(low), tuple(high)) for low, high in RoofShadows(block).masses
+                }
+                for low, high, _ in background:
+                    self.assertGreater(low[1], SECOND_BLOCK_END)
+                    self.assertEqual(low[2], ground_high[2])
+                    self.assertTrue(low[0] > half or high[0] < -half)
+                    self.assertTrue(np.all(low[:2] >= ground_low[:2]))
+                    self.assertTrue(np.all(high[:2] <= ground_high[:2]))
+                    self.assertIn((tuple(low), tuple(high)), shadow_masses)
