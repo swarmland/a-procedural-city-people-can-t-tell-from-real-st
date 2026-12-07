@@ -237,6 +237,8 @@ Pass `--open-cross-street` for an open intersection and a second block beyond it
 
 The second block has framed sash windows and entrances with shallow stone thresholds. The [near-crossing comparison](examples/second-block-fronts.jpg) shows these details on the right, using the camera positions in the last section.
 
+Two more rows of low-detail buildings extend the skyline beyond that block. The [far skyline comparison](examples/far-skyline.jpg) shows the longer view with the roadway still open.
+
 ```sh
 python render_street.py --seed 458 --heading 2 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 41 --detailed-street --open-cross-street --output crossing.png
 python render_street.py --seed 468 --narrow --heading 2 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 41 --detailed-street --open-cross-street --output narrow-crossing.png

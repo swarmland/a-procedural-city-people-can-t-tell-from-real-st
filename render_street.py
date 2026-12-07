@@ -25,6 +25,7 @@ SIDEWALK_SLABS = range(-10, 62)
 CROSS_STREET_NEAR = 126.0
 CROSS_STREET_FAR = 136.5
 SECOND_BLOCK_END = 200.0
+FAR_ROAD_END = 430.0
 DETAILED_STREET_FLAGS = (
     "glazing",
     "road_repairs",
@@ -394,6 +395,42 @@ def build_cross_street(block, half, walk, concrete, stone, bricks, rng, recessed
             index += 1
 
 
+def build_background_blocks(block, seed, half, walk, concrete, recessed):
+    """Keep the far sightline open between two lower-detail city blocks."""
+    rng = random.Random(f"background-blocks:{seed}")
+    colors = (
+        (0.25, 0.183, 0.165),
+        (0.29, 0.222, 0.191),
+        (0.225, 0.19, 0.174),
+        (0.275, 0.222, 0.212),
+    )
+    materials = [Material("Background masonry", rgb, brick=True) for rgb in colors]
+    for first, last in ((219, 272), (293, 348)):
+        for side in (-1, 1):
+            block.box(
+                concrete,
+                side * (half + walk / 2),
+                (first + last) / 2,
+                0,
+                walk,
+                last - first,
+                0.14,
+            )
+            start = first + rng.uniform(0.35, 3.1)
+            while start < last - 6:
+                lot = min(rng.uniform(5.6, 10), last - start)
+                depth = rng.uniform(8.0, 11.5)
+                setback = rng.uniform(0.4, 1.75)
+                height = rng.uniform(6.8, 11.8)
+                x = side * (half + walk + setback + depth / 2)
+                block.box(
+                    rng.choice(materials), x, start + lot / 2, 0, depth, lot, height
+                )
+                if recessed:
+                    block.shadow_envelopes.append(block.boxes[-1])
+                start += lot
+
+
 def build(
     seed,
     narrow,
@@ -462,7 +499,7 @@ def build(
             ),
             (range(15, 21), layout_rng.choice((1.40, 1.65, 1.80))),
         )
-    road_end = SECOND_BLOCK_END + 12 if open_cross_street else 173
+    road_end = FAR_ROAD_END if open_cross_street else 173
     block.box(road, 0, (road_end - 77) / 2, -0.3, 250, road_end + 77, 0.3)
     for side in (-1, 1):
         if sidewalk_slabs:
@@ -623,6 +660,7 @@ def build(
         build_cross_street(
             block, half, walk, concrete, stone, bricks, rng, recessed_windows
         )
+        build_background_blocks(block, seed, half, walk, concrete, recessed_windows)
     else:
         # Buildings across the far street close the original view.
         for j in range(-5, 6):
