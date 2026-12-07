@@ -1,4 +1,4 @@
-Could you tell a generated street from a photograph? This project asks that question at eye level. A curb shadow, the rhythm of a row of windows, or a reflection in the glass can change your answer.
+Could you tell a generated street from a photograph? This project asks that question at eye level. A curb shadow, the rhythm of a row of windows, or a reflection in the glass can change your answer. This introduction uses examples outside the study deck.
 
 The first generator builds a block of Philadelphia rowhouses. A seed sets the building widths, heights and materials. Keeping the seed and camera fixed lets a contributor change one detail and compare the same view again.
 
