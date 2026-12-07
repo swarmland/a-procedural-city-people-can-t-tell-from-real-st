@@ -184,3 +184,12 @@ Pass `--varied-rooflines` to give each rowhouse a slightly different cornice hei
 python render_street.py --seed 373 --heading 47 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --camera-height 1.65 --camera-pitch 9 --horizontal-fov 76 --varied-rooflines --output rooflines.png
 python render_street.py --seed 383 --narrow --heading 37 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 52 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --camera-height 1.65 --camera-pitch 9 --horizontal-fov 76 --varied-rooflines --output narrow-rooflines.png
 ```
+
+## Directional clouds
+
+Pass `--directional-clouds` for thin seeded clouds. Their positions follow world directions across camera settings. With `--glazing`, a window that reflects open sky samples the same cloud field. The [matched views](examples/directional-clouds.jpg) show the cloudy sky on the right.
+
+```sh
+python render_street.py --seed 401 --heading 50 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --camera-height 1.65 --camera-pitch 13 --horizontal-fov 83 --directional-clouds --output cloudy-street.png
+python render_street.py --seed 419 --narrow --heading 38 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --camera-height 1.65 --camera-pitch 13 --horizontal-fov 83 --directional-clouds --output cloudy-narrow-street.png
+```
