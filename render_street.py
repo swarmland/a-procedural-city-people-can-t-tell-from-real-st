@@ -1054,6 +1054,7 @@ def shade(
     trim_shadowed=None,
     brick_footprint=None,
     normal=None,
+    contact_shade=None,
 ):
     x, y, z = points.T
     color = np.array(mat.color)
@@ -1105,6 +1106,8 @@ def shade(
         if local_shadowed is not None:
             fallback_shade = np.where(local_shadowed, 0.69, fallback_shade)
         brightness *= fallback_shade
+    if contact_shade is not None:
+        brightness *= 1 - contact_shade
     return np.uint8(
         np.clip((color * brightness[:, None] * light) ** (1 / 2.2) * 255, 0, 255)
     )
@@ -1181,6 +1184,46 @@ def weather_stoop(shaded, points, low, high, axis, footprint):
         recess -= 0.14 * streak**3 * np.clip(distance / 0.13, 0, 1)
     tone = 1 + nose * worn + (1 - nose) * recess
     return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
+
+
+class GroundContactShade:
+    """Compact diffuse darkening beside grounded walls and step bases."""
+
+    def __init__(self, block):
+        self.anchors = [
+            (low[:2], high[:2], 0.58, 0.17)
+            for low, high, mat in (block.shadow_envelopes or block.boxes)
+            if mat.brick and low[2] == 0 and np.all(high[:2] - low[:2] > 2)
+        ]
+        for low, high, mat in block.boxes:
+            if mat.name == "Garden retaining wall" and low[2] == 0:
+                self.anchors.append((low[:2], high[:2], 0.35, 0.15))
+            elif (
+                mat.name == "Limestone"
+                and low[2] == 0.14
+                and high[0] - low[0] > 0.24
+                and high[1] - low[1] > 1.05
+            ):
+                self.anchors.append((low[:2], high[:2], 0.40, 0.19))
+
+    def sample(self, points):
+        x, y = points[:, :2].T
+        result = np.zeros(len(points))
+        for low, high, radius, strength in self.anchors:
+            nearby = (
+                (x > low[0] - radius)
+                & (x < high[0] + radius)
+                & (y > low[1] - radius)
+                & (y < high[1] + radius)
+            )
+            if not nearby.any():
+                continue
+            delta = np.maximum(low - points[nearby, :2], points[nearby, :2] - high)
+            distance = np.linalg.norm(np.maximum(delta, 0), axis=1)
+            proximity = np.clip(1 - distance / radius, 0, 1)
+            falloff = strength * proximity**2 * (3 - 2 * proximity)
+            result[nearby] = np.maximum(result[nearby], falloff)
+        return result
 
 
 class SidewalkSlabs:
@@ -2462,6 +2505,7 @@ def render(
     facade_shadows=False,
     brick_filtering=False,
     sidewalk_slabs=False,
+    ground_contact=False,
     door_details=False,
     entry_lanterns=False,
     window_boxes=False,
@@ -2577,6 +2621,7 @@ def render(
     drains = CurbDrains(half) if curb_drains else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
+    contact = GroundContactShade(block) if ground_contact else None
     clouds = DirectionalClouds(seed) if directional_clouds else None
     shades = WindowShades(seed) if window_shades else None
     reflections = (
@@ -2665,6 +2710,15 @@ def render(
                                 rays[visible], t[visible], axis
                             ),
                         }
+                    if (
+                        contact is not None
+                        and axis == 2
+                        and sign == 1
+                        and plane <= 0.155
+                        and mat.name
+                        in ("Sidewalk slabs", "Garden path", "Weathered asphalt")
+                    ):
+                        shading = {**shading, "contact_shade": contact.sample(points)}
                     shaded = shade(mat, points, axis, sign, half, **shading)
                     if signs is not None:
                         shaded = signs.color(shaded, points, mat, low, high, axis, sign)
@@ -2857,6 +2911,11 @@ if __name__ == "__main__":
         "--sidewalk-slabs",
         action="store_true",
         help="Vary sidewalk concrete and shade the joints between slabs",
+    )
+    parser.add_argument(
+        "--ground-contact",
+        action="store_true",
+        help="Darken pavement softly beside masonry, stoops and garden walls",
     )
     parser.add_argument(
         "--door-details",
@@ -3065,6 +3124,7 @@ if __name__ == "__main__":
         facade_shadows=args.facade_shadows,
         brick_filtering=args.brick_filtering,
         sidewalk_slabs=args.sidewalk_slabs,
+        ground_contact=args.ground_contact,
         door_details=args.door_details,
         entry_lanterns=args.entry_lanterns,
         window_boxes=args.window_boxes,

@@ -461,3 +461,12 @@ Pass `--bicycle-shadows` to include the parked bicycles and cast shadows from th
 python render_street.py --seed 829 --camera-along 38 --heading 79 --camera-height 1.5 --camera-pitch -6 --horizontal-fov 47 --sun-azimuth 255 --sun-altitude 43 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --soft-roof-shadows --bicycle-shadows --output bicycle-shadows.png
 python render_street.py --seed 839 --narrow --camera-sidewalk right --camera-along 20 --heading 75 --camera-height 1.5 --camera-pitch -8 --horizontal-fov 47 --sun-azimuth 75 --sun-altitude 42 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --soft-roof-shadows --bicycle-shadows --output narrow-bicycle-shadows.png
 ```
+
+## Shade the pavement next to walls and stoops
+
+Pass `--ground-contact` to soften the pavement tone close to masonry, stoop bases and garden walls. The [matched sidewalk crops](examples/ground-contact.jpg) show how the shade fades away from the footprints.
+
+```bash
+python render_street.py --seed 751 --camera-sidewalk right --camera-along 9.8 --heading -31 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 66 --sun-azimuth 255 --sun-altitude 43 --front-gardens --garden-shrubs --garden-fences --stoop-railings --sidewalk-slabs --glazing --roof-shadows --ground-contact --output ground-contact.png
+python render_street.py --seed 757 --narrow --varied-stoops --camera-along 11.9 --heading -12 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 64 --sun-azimuth 65 --sun-altitude 42 --front-gardens --garden-shrubs --garden-fences --stoop-railings --sidewalk-slabs --glazing --roof-shadows --ground-contact --output narrow-ground-contact.png
+```
