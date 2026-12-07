@@ -30,3 +30,12 @@ python render_street.py --seed 17 --glazing --output along-glass.png
 ```
 
 The [comparison image](examples/window-glazing.jpg) shows the default glass on the left and the reflection pass on the right. The top row faces the houses. The lower row looks down the street. Reflections sample a low-resolution elevation of the opposite frontage. They include its roofline, frames and doors.
+
+## Compare shadows from the roofline
+
+With `--roof-shadows`, pavement darkens where the seeded roof mass blocks direct sunlight. [The side-by-side comparison](examples/roofline-shadows.jpg) shows both widths using seed 93 at a 28° heading. The left column uses the baseline lighting and the right column uses the roofline shadows. Both images use the same camera. The public study deck is already frozen.
+
+```sh
+python render_street.py --seed 93 --heading 28 --roof-shadows --output roof-shadows.png
+python render_street.py --seed 93 --heading 28 --narrow --roof-shadows --output narrow-shadows.png
+```
