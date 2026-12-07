@@ -4,6 +4,7 @@ import argparse
 import math
 import random
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -29,8 +30,9 @@ class Block:
         self.boxes.append((low, high, mat))
 
 
-def build(seed, narrow):
+def build(seed, narrow, *, varied_stoops=False):
     rng = random.Random(seed)
+    entrance_rng = random.Random(f"stoops:{seed}")
     block = Block()
     road = Material("Weathered asphalt", (0.080, 0.078, 0.074), 40)
     concrete = Material("Sidewalk slabs", (0.42, 0.38, 0.32), 9)
@@ -88,23 +90,31 @@ def build(seed, narrow):
                 (height - 0.05, 0.21, 0.10),
             ):
                 detail(wood, proj / 2, mid, z, proj, width, tall)
+            if varied_stoops:
+                door_bay = entrance_rng.choice((0, 2))
+                steps = entrance_rng.choice((3, 4))
+                tread = entrance_rng.choice((0.26, 0.29))
+                stair_width = entrance_rng.choice((1.08, 1.16, 1.24))
+                rise = (0.65 - 0.14) / steps
+            else:
+                door_bay, steps, tread, stair_width, rise = 0, 3, 0.29, 1.24, 0.17
             for floor in range(floors):
                 for bay in range(3):
                     y = start + width * (bay + 0.5) / 3
-                    if floor == 0 and bay == 0:
+                    if floor == 0 and bay == door_bay:
                         detail(wood, 0.06, y, 0.64, 0.12, 1.12, 2.21)
                         detail(rng.choice(doors), 0.135, y, 0.65, 0.035, 0.94, 2.02)
                         detail(pane, 0.159, y, 1.66, 0.02, 0.58, 0.73)
-                        for step in range(3):
-                            depth = (3 - step) * 0.29
+                        for step in range(steps):
+                            depth = (steps - step) * tread
                             detail(
                                 stone,
                                 depth / 2,
                                 y,
-                                0.14 + step * 0.17,
+                                0.14 + step * rise,
                                 depth,
-                                1.24,
-                                0.17,
+                                stair_width,
+                                rise,
                             )
                         continue
                     z = 1.01 + floor * 2.85
@@ -166,7 +176,7 @@ class Camera:
         return np.s_[y0:y1, x0:x1] if x1 > x0 and y1 > y0 else None
 
 
-def shade(mat, points, axis, sign, half):
+def shade(mat, points, axis, sign, half, *, shadowed=None):
     x, y, z = points.T
     color = np.array(mat.color)
     brightness = np.ones(len(x))
@@ -189,7 +199,9 @@ def shade(mat, points, axis, sign, half):
         brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
     # Directional daylight and a soft shadow from the sunward row on the pavement.
     light = 0.76 + 0.53 * max(0, sign * (0.68, -0.36, 0.64)[axis])
-    if axis == 2 and sign > 0:
+    if shadowed is not None:
+        brightness *= np.where(shadowed, 0.69, 1.0)
+    elif axis == 2 and sign > 0:
         edge = half + 2.35 - 4.7 + 0.23 * np.sin(y * 0.53)
         brightness *= 0.74 + 0.26 * np.clip((edge - x + 0.2) / 0.4, 0, 1)
     return np.uint8(
@@ -269,9 +281,177 @@ class FacadeReflections:
         return np.uint8(np.clip(radiance, 0, 1) ** (1 / 2.2) * 255)
 
 
-def render(seed, narrow, output, heading, *, glazing=False):
-    half, block = build(seed, narrow)
+class RoadRepairs:
+    """Seeded asphalt repairs and flush cast-iron covers on the road surface."""
+
+    def __init__(self, seed, half):
+        rng = random.Random(f"road-repairs:{seed}")
+        self.sites = []
+        for station, distance in enumerate((5.5, 11, 18, 26, 39, 55, 74, 98)):
+            x = (-1 if station % 2 else 1) * rng.uniform(0.22, 0.52) * half
+            y = distance + rng.uniform(-0.65, 0.65)
+            self.sites.append((x, y, rng.uniform(0.60, 0.85), station % 3 != 2))
+
+    def color(self, shaded, points):
+        x, y = points[:, :2].T
+        brightness = np.ones(len(points))
+        for cx, cy, radius, cover in self.sites:
+            nearby = (abs(x - cx) < 1.30 * radius) & (abs(y - cy) < 1.70 * radius)
+            if not nearby.any():
+                continue
+            dx, dy = x[nearby] - cx, y[nearby] - cy
+            # Offset repair seams interrupt the road's regular texture.
+            edge = np.maximum(abs(dx + 0.15 * dy), abs(dy - 0.1 * dx) / 1.50)
+            seam = radius + 0.035 * np.sin(dx * 26 + dy * 17)
+            tone = np.where(edge < seam - 0.025, 0.79, np.where(edge < seam, 0.65, 1.0))
+            if cover:
+                radial = dx * dx + dy * dy
+                inside = radial < 0.33**2
+                relief = np.sin(dx * 85) * np.sin(dy * 85)
+                iron = 0.83 + 0.09 * relief
+                tone = np.where(inside, iron, np.where(radial < 0.36**2, 0.56, tone))
+            brightness[nearby] *= tone
+        return np.uint8(np.clip(shaded * brightness[:, None], 0, 255))
+
+
+class RoofShadows:
+    """Trace sun rays from visible pavement into buildings and utility poles."""
+
+    sun_x, sun_y, sun_z = 0.68, -0.36, 0.64
+
+    def __init__(self, block):
+        self.masses = [
+            (low, high)
+            for low, high, material in block.boxes
+            if material.brick or material.name == "Utility timber"
+        ]
+
+    def mask(self, points):
+        x, y, z = points.T
+        shadowed = np.zeros(len(points), dtype=bool)
+        for low, high in self.masses:
+            max_distance = (high[2] - z) / self.sun_z
+            # Broad projected bounds avoid slab work for unrelated street samples.
+            nearby = (
+                (~shadowed)
+                & (x >= low[0] - max_distance * self.sun_x)
+                & (x <= high[0])
+                & (y >= low[1])
+                & (y <= high[1] - max_distance * self.sun_y)
+            )
+            if not nearby.any():
+                continue
+            px, py = x[nearby], y[nearby]
+            enter = np.maximum(
+                np.maximum((low[0] - px) / self.sun_x, (high[1] - py) / self.sun_y),
+                0,
+            )
+            leave = np.minimum(
+                np.minimum((high[0] - px) / self.sun_x, (low[1] - py) / self.sun_y),
+                max_distance[nearby],
+            )
+            shadowed[nearby] = enter <= leave
+        return shadowed
+
+
+class StreetUtilities:
+    """One timber pole line with two sagging cables, in world coordinates."""
+
+    pole_width = 0.20
+    cable_radius = 0.016
+
+    def __init__(self, seed, half, block):
+        rng = random.Random(f"street-utilities:{seed}")
+        side = rng.choice((-1, 1))
+        pole_x = side * (half + 0.28)
+        timber = Material("Utility timber", (0.16, 0.107, 0.063), 15)
+        arms = Material("Weathered crossarm", (0.10, 0.075, 0.054), 13)
+        stair_ranges = [
+            (low[1] - 0.18, high[1] + 0.18)
+            for low, high, mat in block.frontages[side]
+            if mat.name == "Limestone" and high[0] - low[0] > 0.25
+        ]
+        self.poles = []
+        for station in (-8, 14, 34, 56, 80, 104):
+            candidates = [
+                y
+                for y in range(station - 6, station + 7, 2)
+                if not any(low < y < high for low, high in stair_ranges)
+            ]
+            if not candidates:
+                continue
+            y = rng.choice(candidates)
+            top = rng.uniform(6.7, 7.5)
+            self.poles.append((pole_x, y, top))
+            block.box(
+                timber, pole_x, y, 0.14, self.pole_width, self.pole_width, top - 0.14
+            )
+            block.box(arms, pole_x, y, top - 0.10, 0.68, 0.14, 0.10)
+
+        self.cables = []
+        along = np.linspace(0, 1, 17)
+        for first, last in pairwise(self.poles):
+            start, end = np.array(first), np.array(last)
+            center = start + along[:, None] * (end - start)
+            center[:, 2] -= (
+                4 * along * (1 - along) * min(0.8, (end[1] - start[1]) * 0.03)
+            )
+            for offset in (-0.24, 0.24):
+                self.cables.append(center + np.array((offset, 0, 0)))
+
+    def draw(self, camera, frame, depth):
+        radius = self.cable_radius
+        for cable in self.cables:
+            for start, end in pairwise(cable):
+                rect = camera.bounds(
+                    np.minimum(start, end) - radius, np.maximum(start, end) + radius
+                )
+                if rect is None:
+                    continue
+                rays = camera.rays[rect]
+                segment = end - start
+                start_from_eye = start - camera.eye
+                ray_length_sq = np.sum(rays * rays, axis=-1)
+                ray_along = rays @ segment
+                ray_start = rays @ start_from_eye
+                segment_length_sq = segment @ segment
+                denom = ray_length_sq * segment_length_sq - ray_along**2
+                # Closest point on the finite segment to each ray; endpoints close joints.
+                along = np.divide(
+                    ray_along * ray_start - ray_length_sq * (segment @ start_from_eye),
+                    denom,
+                    out=np.full_like(denom, 0.5),
+                    where=denom > 1e-12,
+                ).clip(0, 1)
+                t = (ray_start + along * ray_along) / ray_length_sq
+                gap = start_from_eye + along[..., None] * segment - t[..., None] * rays
+                surface_depth = depth[rect]
+                visible = (
+                    (t > 0.01)
+                    & (t < surface_depth)
+                    & (np.sum(gap * gap, axis=-1) <= radius**2)
+                )
+                frame[rect][visible] = (54, 49, 44)
+                surface_depth[visible] = t[visible]
+
+
+def render(
+    seed,
+    narrow,
+    output,
+    heading,
+    *,
+    glazing=False,
+    road_repairs=False,
+    roof_shadows=False,
+    varied_stoops=False,
+    street_utilities=False,
+):
+    half, block = build(seed, narrow, varied_stoops=varied_stoops)
+    utilities = StreetUtilities(seed, half, block) if street_utilities else None
     camera = Camera(half, heading)
+    shadows = RoofShadows(block) if roof_shadows else None
+    repairs = RoadRepairs(seed, half) if road_repairs else None
     reflections = FacadeReflections(block, half + 2.35) if glazing else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
@@ -302,8 +482,28 @@ def render(seed, narrow, output, heading, *, glazing=False):
                 if reflections is not None and axis == 0 and mat.name == "Window glass":
                     frame[rect][visible] = reflections.color(points, camera.eye, sign)
                 else:
-                    frame[rect][visible] = shade(mat, points, axis, sign, half)
+                    if (
+                        shadows is not None
+                        and axis == 2
+                        and sign == 1
+                        and plane <= 0.155
+                    ):
+                        shaded = shade(
+                            mat, points, axis, sign, half, shadowed=shadows.mask(points)
+                        )
+                    else:
+                        shaded = shade(mat, points, axis, sign, half)
+                    if (
+                        repairs is not None
+                        and mat.name == "Weathered asphalt"
+                        and axis == 2
+                        and sign == 1
+                    ):
+                        shaded = repairs.color(shaded, points)
+                    frame[rect][visible] = shaded
                 depth[rect][visible] = t[visible]
+    if utilities is not None:
+        utilities.draw(camera, frame, depth)
     output.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(frame).resize((960, 540), Image.Resampling.LANCZOS).save(
         output, format="PNG"
@@ -325,7 +525,37 @@ if __name__ == "__main__":
         action="store_true",
         help="Reflect the opposing row and sky in street-facing panes",
     )
+    parser.add_argument(
+        "--road-repairs",
+        action="store_true",
+        help="Show asphalt seams and utility covers",
+    )
+    parser.add_argument(
+        "--roof-shadows",
+        action="store_true",
+        help="Cast roofline shadows onto the pavement",
+    )
+    parser.add_argument(
+        "--varied-stoops",
+        action="store_true",
+        help="Vary rowhouse entrance bays and stoop treads from the block seed",
+    )
+    parser.add_argument(
+        "--street-utilities",
+        action="store_true",
+        help="Place seeded curbside poles and overhead cables",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
-    render(args.seed, args.narrow, args.output, args.heading, glazing=args.glazing)
+    render(
+        args.seed,
+        args.narrow,
+        args.output,
+        args.heading,
+        glazing=args.glazing,
+        road_repairs=args.road_repairs,
+        roof_shadows=args.roof_shadows,
+        varied_stoops=args.varied_stoops,
+        street_utilities=args.street_utilities,
+    )
