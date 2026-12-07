@@ -175,7 +175,7 @@ class Camera:
         return np.s_[y0:y1, x0:x1] if x1 > x0 and y1 > y0 else None
 
 
-def shade(mat, points, axis, sign, half):
+def shade(mat, points, axis, sign, half, *, shadowed=None):
     x, y, z = points.T
     color = np.array(mat.color)
     brightness = np.ones(len(x))
@@ -198,7 +198,9 @@ def shade(mat, points, axis, sign, half):
         brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
     # Directional daylight and a soft shadow from the sunward row on the pavement.
     light = 0.76 + 0.53 * max(0, sign * (0.68, -0.36, 0.64)[axis])
-    if axis == 2 and sign > 0:
+    if shadowed is not None:
+        brightness *= np.where(shadowed, 0.69, 1.0)
+    elif axis == 2 and sign > 0:
         edge = half + 2.35 - 4.7 + 0.23 * np.sin(y * 0.53)
         brightness *= 0.74 + 0.26 * np.clip((edge - x + 0.2) / 0.4, 0, 1)
     return np.uint8(
@@ -278,9 +280,92 @@ class FacadeReflections:
         return np.uint8(np.clip(radiance, 0, 1) ** (1 / 2.2) * 255)
 
 
-def render(seed, narrow, output, heading, *, glazing=False, varied_stoops=False):
+class RoadRepairs:
+    """Seeded asphalt repairs and flush cast-iron covers on the road surface."""
+
+    def __init__(self, seed, half):
+        rng = random.Random(f"road-repairs:{seed}")
+        self.sites = []
+        for station, distance in enumerate((5.5, 11, 18, 26, 39, 55, 74, 98)):
+            x = (-1 if station % 2 else 1) * rng.uniform(0.22, 0.52) * half
+            y = distance + rng.uniform(-0.65, 0.65)
+            self.sites.append((x, y, rng.uniform(0.60, 0.85), station % 3 != 2))
+
+    def color(self, shaded, points):
+        x, y = points[:, :2].T
+        brightness = np.ones(len(points))
+        for cx, cy, radius, cover in self.sites:
+            nearby = (abs(x - cx) < 1.30 * radius) & (abs(y - cy) < 1.70 * radius)
+            if not nearby.any():
+                continue
+            dx, dy = x[nearby] - cx, y[nearby] - cy
+            # Offset repair seams interrupt the road's regular texture.
+            edge = np.maximum(abs(dx + 0.15 * dy), abs(dy - 0.1 * dx) / 1.50)
+            seam = radius + 0.035 * np.sin(dx * 26 + dy * 17)
+            tone = np.where(edge < seam - 0.025, 0.79, np.where(edge < seam, 0.65, 1.0))
+            if cover:
+                radial = dx * dx + dy * dy
+                inside = radial < 0.33**2
+                relief = np.sin(dx * 85) * np.sin(dy * 85)
+                iron = 0.83 + 0.09 * relief
+                tone = np.where(inside, iron, np.where(radial < 0.36**2, 0.56, tone))
+            brightness[nearby] *= tone
+        return np.uint8(np.clip(shaded * brightness[:, None], 0, 255))
+
+
+class RoofShadows:
+    """Trace sun rays from visible pavement into the seeded building masses."""
+
+    sun_x, sun_y, sun_z = 0.68, -0.36, 0.64
+
+    def __init__(self, block):
+        self.masses = [
+            (low, high) for low, high, material in block.boxes if material.brick
+        ]
+
+    def mask(self, points):
+        x, y, z = points.T
+        shadowed = np.zeros(len(points), dtype=bool)
+        for low, high in self.masses:
+            max_distance = (high[2] - z) / self.sun_z
+            # Broad projected bounds avoid slab work for unrelated street samples.
+            nearby = (
+                (~shadowed)
+                & (x >= low[0] - max_distance * self.sun_x)
+                & (x <= high[0])
+                & (y >= low[1])
+                & (y <= high[1] - max_distance * self.sun_y)
+            )
+            if not nearby.any():
+                continue
+            px, py = x[nearby], y[nearby]
+            enter = np.maximum(
+                np.maximum((low[0] - px) / self.sun_x, (high[1] - py) / self.sun_y),
+                0,
+            )
+            leave = np.minimum(
+                np.minimum((high[0] - px) / self.sun_x, (low[1] - py) / self.sun_y),
+                max_distance[nearby],
+            )
+            shadowed[nearby] = enter <= leave
+        return shadowed
+
+
+def render(
+    seed,
+    narrow,
+    output,
+    heading,
+    *,
+    glazing=False,
+    road_repairs=False,
+    roof_shadows=False,
+    varied_stoops=False,
+):
     half, block = build(seed, narrow, varied_stoops=varied_stoops)
     camera = Camera(half, heading)
+    shadows = RoofShadows(block) if roof_shadows else None
+    repairs = RoadRepairs(seed, half) if road_repairs else None
     reflections = FacadeReflections(block, half + 2.35) if glazing else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
@@ -311,7 +396,25 @@ def render(seed, narrow, output, heading, *, glazing=False, varied_stoops=False)
                 if reflections is not None and axis == 0 and mat.name == "Window glass":
                     frame[rect][visible] = reflections.color(points, camera.eye, sign)
                 else:
-                    frame[rect][visible] = shade(mat, points, axis, sign, half)
+                    if (
+                        shadows is not None
+                        and axis == 2
+                        and sign == 1
+                        and plane <= 0.155
+                    ):
+                        shaded = shade(
+                            mat, points, axis, sign, half, shadowed=shadows.mask(points)
+                        )
+                    else:
+                        shaded = shade(mat, points, axis, sign, half)
+                    if (
+                        repairs is not None
+                        and mat.name == "Weathered asphalt"
+                        and axis == 2
+                        and sign == 1
+                    ):
+                        shaded = repairs.color(shaded, points)
+                    frame[rect][visible] = shaded
                 depth[rect][visible] = t[visible]
     output.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(frame).resize((960, 540), Image.Resampling.LANCZOS).save(
@@ -335,6 +438,16 @@ if __name__ == "__main__":
         help="Reflect the opposing row and sky in street-facing panes",
     )
     parser.add_argument(
+        "--road-repairs",
+        action="store_true",
+        help="Show asphalt seams and utility covers",
+    )
+    parser.add_argument(
+        "--roof-shadows",
+        action="store_true",
+        help="Cast roofline shadows onto the pavement",
+    )
+    parser.add_argument(
         "--varied-stoops",
         action="store_true",
         help="Vary rowhouse entrance bays and stoop treads from the block seed",
@@ -348,5 +461,7 @@ if __name__ == "__main__":
         args.output,
         args.heading,
         glazing=args.glazing,
+        road_repairs=args.road_repairs,
+        roof_shadows=args.roof_shadows,
         varied_stoops=args.varied_stoops,
     )
