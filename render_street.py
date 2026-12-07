@@ -2039,6 +2039,7 @@ def render(
     front_gardens=False,
     parked_cars=False,
     varied_cars=False,
+    bumper_details=False,
     sun_azimuth=None,
     sun_altitude=None,
     facade_shadows=False,
@@ -2116,11 +2117,13 @@ def render(
             second_block=second_block_trees,
         )
     cars = None
-    if parked_cars or varied_cars:
+    if parked_cars or varied_cars or bumper_details:
         # The baseline corpus build only needs this module's default renderer.
         from parked_cars import ParkedCars
 
-        cars = ParkedCars(seed, half, sun, varied=varied_cars)
+        cars = ParkedCars(
+            seed, half, sun, varied=varied_cars, bumper_details=bumper_details
+        )
     shadows = (
         RoofShadows(
             block,
@@ -2408,6 +2411,11 @@ if __name__ == "__main__":
         help="Park cars with compact and upright rooflines along the curb",
     )
     parser.add_argument(
+        "--bumper-details",
+        action="store_true",
+        help="Show front grilles and rear plates on parked cars",
+    )
+    parser.add_argument(
         "--varied-rooflines",
         action="store_true",
         help="Vary rowhouse cornice heights and add masonry chimneys",
@@ -2524,6 +2532,7 @@ if __name__ == "__main__":
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
         varied_cars=args.varied_cars,
+        bumper_details=args.bumper_details,
         sun_azimuth=args.sun_azimuth,
         sun_altitude=args.sun_altitude,
         facade_shadows=args.facade_shadows,

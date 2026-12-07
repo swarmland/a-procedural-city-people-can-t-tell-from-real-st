@@ -85,7 +85,46 @@ def cabin_rings(width, length, profile):
     ]
 
 
-def car_mesh(width, length, paint, *, cabin=None):
+def add_bumper_details(mesh, width, length):
+    def panel(side, left, right, bottom, top, offset, color):
+        def vertex(x, z):
+            taper = (z - 0.51) / (0.76 - 0.51) * 0.04
+            return (x, side * (length * (1 - taper) / 2 + offset), z)
+
+        face = [
+            vertex(x, z)
+            for x, z in ((left, bottom), (right, bottom), (right, top), (left, top))
+        ]
+        quad(mesh, *(face if side < 0 else face[::-1]), color)
+
+    grille = 0.19 * width
+    panel(-1, -grille, grille, 0.544, 0.686, 0.003, (45, 46, 47))
+    panel(-1, -grille + 0.018, grille - 0.018, 0.560, 0.670, 0.004, (22, 25, 26))
+    for bottom in (0.578, 0.608, 0.638):
+        panel(
+            -1,
+            -grille + 0.030,
+            grille - 0.030,
+            bottom,
+            bottom + 0.008,
+            0.005,
+            (86, 90, 90),
+        )
+    panel(1, -0.173, 0.173, 0.543, 0.690, 0.003, (59, 61, 61))
+    panel(1, -0.151, 0.151, 0.558, 0.675, 0.004, (182, 182, 155))
+    panel(1, -0.124, 0.124, 0.644, 0.661, 0.005, (73, 87, 102))
+    for x, height in (
+        (-0.115, 0.039),
+        (-0.078, 0.044),
+        (-0.044, 0.034),
+        (0.019, 0.041),
+        (0.052, 0.044),
+        (0.091, 0.036),
+    ):
+        panel(1, x, x + 0.016, 0.587, 0.587 + height, 0.005, (52, 55, 58))
+
+
+def car_mesh(width, length, paint, *, cabin=None, bumper_details=False):
     mesh = []
     body = [
         ring(width * w, length * l, z, b)
@@ -165,6 +204,8 @@ def car_mesh(width, length, paint, *, cabin=None):
             a, b = x - 0.095, x + 0.095
             face = [lens(a, 0.55), lens(b, 0.55), lens(b, 0.68), lens(a, 0.68)]
             quad(mesh, *(face if side < 0 else face[::-1]), color)
+    if bumper_details:
+        add_bumper_details(mesh, width, length)
     return mesh
 
 
@@ -172,7 +213,7 @@ class ParkedCars:
     curb_gap = 0.16
     sun = np.array((0.68, -0.36, 0.64))
 
-    def __init__(self, seed, half, sun=None, *, varied=False):
+    def __init__(self, seed, half, sun=None, *, varied=False, bumper_details=False):
         if sun is not None:
             self.sun = np.array(sun)
         rng = random.Random(f"parked-cars:{seed}")
@@ -208,7 +249,9 @@ class ParkedCars:
             cabin = cabin_rings(width, length, profiles[index]) if varied else None
             self.triangles.extend(
                 (center + triangle * rotation, color)
-                for triangle, color in car_mesh(width, length, paint, cabin=cabin)
+                for triangle, color in car_mesh(
+                    width, length, paint, cabin=cabin, bumper_details=bumper_details
+                )
             )
             self.shadow_masses.append(
                 (

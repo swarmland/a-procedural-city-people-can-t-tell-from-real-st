@@ -371,3 +371,12 @@ Pass `--damp-asphalt` for irregular patches of darker aggregate with a slight sh
 python render_street.py --seed 631 --heading 36 --camera-along 1 --camera-height 1.72 --camera-pitch -7 --horizontal-fov 68 --sun-azimuth 227 --sun-altitude 45 --detailed-street --clustered-foliage --damp-asphalt --output damp-asphalt.png
 python render_street.py --seed 641 --narrow --heading 32 --camera-sidewalk right --camera-along 1 --camera-height 1.72 --camera-pitch -7 --horizontal-fov 66 --sun-azimuth 67 --sun-altitude 40 --detailed-street --clustered-foliage --damp-asphalt --output narrow-damp-asphalt.png
 ```
+
+## Add grille and plate details to parked cars
+
+Pass `--bumper-details` to park cars with a front grille and a small rear plate. The [matched front and rear crops](examples/bumper-details.jpg) show the additions on the right.
+
+```bash
+python render_street.py --seed 653 --heading 33 --camera-along 5.73 --camera-height 1.43 --camera-pitch -12 --horizontal-fov 62 --sun-azimuth 155 --sun-altitude 38 --detailed-street --damp-asphalt --bumper-details --output front-bumper.png
+python render_street.py --seed 673 --narrow --heading 33 --camera-sidewalk right --camera-along 3 --camera-height 1.43 --camera-pitch -12 --horizontal-fov 62 --sun-azimuth 205 --sun-altitude 38 --detailed-street --damp-asphalt --bumper-details --output rear-bumper.png
+```
