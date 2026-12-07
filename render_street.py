@@ -214,6 +214,40 @@ def sky_color(vertical_direction):
     return np.array((221, 225, 223)) + elevation[..., None] * np.array((-66, -34, -9))
 
 
+class MasonryWeathering:
+    """Brick coloration anchored to wall-scale coordinates rather than pixels."""
+
+    def __init__(self, seed):
+        rng = np.random.default_rng(
+            random.Random(f"masonry-weathering:{seed}").getrandbits(64)
+        )
+        self.fields = rng.uniform(-1, 1, size=(2, 96, 32))
+
+    def color(self, shaded, points, axis):
+        along = points[:, 1 - axis]
+        height = points[:, 2]
+        broad = self.sample(self.fields[0], along / 2.7, height / 1.3)
+        smaller = self.sample(self.fields[1], along / 0.74, height / 0.46)
+        near_walk = np.clip(1 - height / 1.65, 0, 1)
+        damp = near_walk * (0.04 + 0.17 * np.clip(0.5 + broad / 2, 0, 1))
+        tone = 1 + 0.15 * broad + 0.05 * smaller - damp
+        return np.uint8(np.clip(shaded * tone[:, None] + 0.5, 0, 255))
+
+    @staticmethod
+    def sample(field, horizontal, vertical):
+        x0 = np.floor(horizontal).astype(int)
+        z0 = np.floor(vertical).astype(int)
+        fx, fz = horizontal - x0, vertical - z0
+        x = fx * fx * (3 - 2 * fx)
+        z = fz * fz * (3 - 2 * fz)
+        width, height = field.shape
+        left, right = x0 % width, (x0 + 1) % width
+        bottom, top = z0 % height, (z0 + 1) % height
+        lower = (1 - x) * field[left, bottom] + x * field[right, bottom]
+        upper = (1 - x) * field[left, top] + x * field[right, top]
+        return (1 - z) * lower + z * upper
+
+
 class FacadeReflections:
     """Low-resolution orthographic elevations for the glass reflection pass."""
 
@@ -446,12 +480,14 @@ def render(
     roof_shadows=False,
     varied_stoops=False,
     street_utilities=False,
+    masonry_weathering=False,
 ):
     half, block = build(seed, narrow, varied_stoops=varied_stoops)
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     camera = Camera(half, heading)
     shadows = RoofShadows(block) if roof_shadows else None
     repairs = RoadRepairs(seed, half) if road_repairs else None
+    weathering = MasonryWeathering(seed) if masonry_weathering else None
     reflections = FacadeReflections(block, half + 2.35) if glazing else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
@@ -493,6 +529,8 @@ def render(
                         )
                     else:
                         shaded = shade(mat, points, axis, sign, half)
+                    if weathering is not None and mat.brick and axis < 2:
+                        shaded = weathering.color(shaded, points, axis)
                     if (
                         repairs is not None
                         and mat.name == "Weathered asphalt"
@@ -545,6 +583,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Place seeded curbside poles and overhead cables",
     )
+    parser.add_argument(
+        "--masonry-weathering",
+        action="store_true",
+        help="Add seeded weathering to exposed brick walls",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -558,4 +601,5 @@ if __name__ == "__main__":
         roof_shadows=args.roof_shadows,
         varied_stoops=args.varied_stoops,
         street_utilities=args.street_utilities,
+        masonry_weathering=args.masonry_weathering,
     )
