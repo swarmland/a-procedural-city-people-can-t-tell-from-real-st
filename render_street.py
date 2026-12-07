@@ -363,24 +363,45 @@ def build(
 
 
 class Camera:
-    def __init__(self, half, heading):
-        self.eye = np.array((-(half + 1), 0, 1.79))
+    @staticmethod
+    def check_framing(height, pitch, horizontal_fov):
+        if not 0.9 <= height <= 2.2:
+            raise ValueError("Camera height must be between 0.9 and 2.2 m")
+        if pitch is not None and not -15 <= pitch <= 15:
+            raise ValueError("Camera pitch must be between -15 and 15 degrees")
+        if not 40 <= horizontal_fov <= 95:
+            raise ValueError(
+                "Horizontal field of view must be between 40 and 95 degrees"
+            )
+
+    def __init__(self, half, heading, *, height=1.79, pitch=None, horizontal_fov=68):
+        self.check_framing(height, pitch, horizontal_fov)
+        self.eye = np.array((-(half + 1), 0, height))
         self.forward = np.array((0.32, 1.0, 0.018))
         if heading is not None:
             angle = math.radians(heading)
             self.forward = np.array((math.sin(angle), math.cos(angle), 0.018))
+        if pitch is not None:
+            tilt = math.radians(pitch)
+            self.forward[:2] *= math.cos(tilt) / np.linalg.norm(self.forward[:2])
+            self.forward[2] = math.sin(tilt)
         self.forward /= np.linalg.norm(self.forward)
         self.right = np.cross(self.forward, (0, 0, 1))
         self.right /= np.linalg.norm(self.right)
         self.up = np.cross(self.right, self.forward)
         self.width, self.height = 1440, 810
-        self.focal = self.width / (2 * math.tan(math.radians(34)))
+        self.focal = self.width / (2 * math.tan(math.radians(horizontal_fov / 2)))
         y, x = np.mgrid[: self.height, : self.width]
         self.rays = (
             self.forward
             + (x[:, :, None] + 0.5 - self.width / 2) / self.focal * self.right
             - (y[:, :, None] + 0.5 - self.height / 2) / self.focal * self.up
         )
+        self.sky_direction_z = self.rays[..., 2]
+        if pitch is not None or horizontal_fov != 68:
+            self.sky_direction_z = self.sky_direction_z / np.linalg.norm(
+                self.rays, axis=2
+            )
 
     def bounds(self, low, high):
         corners = (
@@ -1096,6 +1117,9 @@ def render(
     brick_filtering=False,
     sidewalk_slabs=False,
     door_details=False,
+    camera_height=1.79,
+    camera_pitch=None,
+    horizontal_fov=68,
 ):
     custom_sun = daylight_direction(sun_azimuth, sun_altitude)
     sun = SUN if custom_sun is None else custom_sun
@@ -1109,6 +1133,13 @@ def render(
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
     )
+    camera = Camera(
+        half,
+        heading,
+        height=camera_height,
+        pitch=camera_pitch,
+        horizontal_fov=horizontal_fov,
+    )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     trees = StreetTrees(seed, half, block, utilities, sun) if leaf_off_trees else None
     cars = None
@@ -1117,7 +1148,6 @@ def render(
         from parked_cars import ParkedCars
 
         cars = ParkedCars(seed, half, sun)
-    camera = Camera(half, heading)
     shadows = (
         RoofShadows(block, trees, cars.shadow_masses if cars else (), sun)
         if roof_shadows or custom_sun is not None
@@ -1128,7 +1158,7 @@ def render(
     sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
     reflections = FacadeReflections(block, half + 2.35, sun) if glazing else None
     trim_shadows = TrimShadows(block, sun) if facade_shadows else None
-    frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
+    frame = sky_color(camera.sky_direction_z).astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
     for low, high, mat in block.boxes:
@@ -1310,11 +1340,29 @@ if __name__ == "__main__":
         action="store_true",
         help="Add profile and hardware to rowhouse doors",
     )
+    parser.add_argument(
+        "--camera-height",
+        type=float,
+        default=1.79,
+        help="Camera height above the road in metres (0.9–2.2)",
+    )
+    parser.add_argument(
+        "--camera-pitch",
+        type=float,
+        help="Camera pitch in degrees, positive looking up (-15–15)",
+    )
+    parser.add_argument(
+        "--horizontal-fov",
+        type=float,
+        default=68,
+        help="Horizontal field of view in degrees (40–95)",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
     try:
         daylight_direction(args.sun_azimuth, args.sun_altitude)
+        Camera.check_framing(args.camera_height, args.camera_pitch, args.horizontal_fov)
     except ValueError as error:
         parser.error(str(error))
     render(
@@ -1338,4 +1386,7 @@ if __name__ == "__main__":
         brick_filtering=args.brick_filtering,
         sidewalk_slabs=args.sidewalk_slabs,
         door_details=args.door_details,
+        camera_height=args.camera_height,
+        camera_pitch=args.camera_pitch,
+        horizontal_fov=args.horizontal_fov,
     )
