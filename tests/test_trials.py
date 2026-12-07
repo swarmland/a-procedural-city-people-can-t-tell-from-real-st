@@ -3,12 +3,13 @@ import struct
 import tempfile
 import unittest
 import zlib
+from contextlib import closing
 from pathlib import Path
 
-from app import create_app
+from app import create_app, load_corpus
 
 
-def fixture(value):
+def fixture(value, compression=0):
     def chunk(kind, payload):
         return (
             struct.pack(">I", len(payload))
@@ -22,7 +23,7 @@ def fixture(value):
     return (
         b"\x89PNG\r\n\x1a\n"
         + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(rows, 0))
+        + chunk(b"IDAT", zlib.compress(rows, compression))
         + chunk(b"IEND", b"")
     )
 
@@ -79,7 +80,32 @@ class TrialServiceTest(unittest.TestCase):
         self.assertEqual(restarted.get("/results").json["accuracy"], 0.5)
         clean = create_app(self.root, self.root / "public.sqlite").test_client()
         self.assertEqual(clean.get("/results").json["sessions"], 0)
-        with sqlite3.connect(self.db) as db:
+        with closing(sqlite3.connect(self.db)) as db:
             self.assertEqual(
                 db.execute("SELECT count(DISTINCT asset) FROM trials").fetchone()[0], 10
             )
+
+    def test_invalid_stimuli_are_rejected_before_serving(self):
+        target = self.root / "photo" / "0.png"
+        original = target.read_bytes()
+        variants = (
+            (original[:16], "Truncated IHDR"),
+            (
+                original[:29] + b"\x00\x00\x00\x00" + original[33:],
+                "Invalid IHDR checksum",
+            ),
+            (original[:-12] + original[33:45] + original[-12:], "Expected exactly"),
+            (original + b"origin=photo", "Unexpected bytes at end"),
+        )
+        for data, message in variants:
+            with self.subTest(message=message):
+                target.write_bytes(data)
+                with self.assertRaisesRegex(ValueError, message):
+                    load_corpus(self.root)
+        target.write_bytes(fixture(0, compression=6))
+        with self.assertRaisesRegex(ValueError, "same byte length"):
+            load_corpus(self.root)
+        target.write_bytes(original)
+        (self.root / "generated" / "0.png").unlink()
+        with self.assertRaisesRegex(ValueError, "Need at least five"):
+            load_corpus(self.root)
