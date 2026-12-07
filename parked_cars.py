@@ -1,0 +1,232 @@
+"""Original low-poly compact cars, with world dimensions in metres."""
+
+import random
+from dataclasses import dataclass
+from itertools import pairwise
+
+import numpy as np
+
+
+@dataclass(frozen=True)
+class ParkingSpace:
+    x: float
+    y: float
+    width: float
+    length: float
+
+
+def ring(width, length, height, bevel, center=0):
+    x, y = width / 2, length / 2
+    return np.array(
+        (
+            (-x + bevel, center - y, height),
+            (x - bevel, center - y, height),
+            (x, center - y + bevel, height),
+            (x, center + y - bevel, height),
+            (x - bevel, center + y, height),
+            (-x + bevel, center + y, height),
+            (-x, center + y - bevel, height),
+            (-x, center - y + bevel, height),
+        )
+    )
+
+
+def quad(mesh, a, b, c, d, color):
+    mesh.append((np.array((a, b, c)), color))
+    mesh.append((np.array((a, c, d)), color))
+
+
+def join_rings(mesh, lower, upper, color, pillar=None):
+    for i in range(len(lower)):
+        j = (i + 1) % len(lower)
+        if pillar is not None and i in (2, 6):
+            low = [lower[i] + (lower[j] - lower[i]) * f for f in (0, 0.43, 0.52, 1)]
+            high = [upper[i] + (upper[j] - upper[i]) * f for f in (0, 0.43, 0.52, 1)]
+            for k, band in enumerate((color, pillar, color)):
+                quad(mesh, low[k], low[k + 1], high[k + 1], high[k], band)
+        else:
+            quad(mesh, lower[i], lower[j], upper[j], upper[i], color)
+
+
+def cap_ring(mesh, vertices, color):
+    center = vertices.mean(axis=0)
+    for i in range(len(vertices)):
+        mesh.append(
+            (np.array((center, vertices[i], vertices[(i + 1) % len(vertices)])), color)
+        )
+
+
+def car_mesh(width, length, paint):
+    mesh = []
+    body = [
+        ring(width * w, length * l, z, b)
+        for w, l, z, b in (
+            (0.90, 0.92, 0.28, 0.18),
+            (1, 1, 0.51, 0.18),
+            (0.97, 0.96, 0.76, 0.16),
+            (0.87, 0.88, 0.86, 0.14),
+        )
+    ]
+    for lower, upper in pairwise(body):
+        join_rings(mesh, lower, upper, paint)
+    cap_ring(mesh, body[-1], paint)
+
+    # Door edges and handles follow the sloping outer side of the body.
+    for side in (-1, 1):
+
+        def body_side(y, z, side=side):
+            inset = (z - 0.51) / (0.76 - 0.51) * 0.03
+            return (side * (width * (1 - inset) / 2 + 0.002), y, z)
+
+        seam = tuple(component * 0.65 for component in paint)
+        for y in (-length * 0.17, length * 0.09):
+            panel = [
+                body_side(y - 0.008, 0.54),
+                body_side(y + 0.008, 0.54),
+                body_side(y + 0.008, 0.75),
+                body_side(y - 0.008, 0.75),
+            ]
+            quad(mesh, *(panel if side > 0 else panel[::-1]), seam)
+            handle = [
+                body_side(y + 0.03, 0.715),
+                body_side(y + 0.15, 0.715),
+                body_side(y + 0.15, 0.739),
+                body_side(y + 0.03, 0.739),
+            ]
+            quad(mesh, *(handle if side > 0 else handle[::-1]), (58, 57, 54))
+
+    cabin = [
+        ring(width * w, length * l, z, b, center=0.13)
+        for w, l, z, b in (
+            (0.89, 0.61, 0.84, 0.12),
+            (0.86, 0.54, 0.95, 0.11),
+            (0.73, 0.38, 1.34, 0.10),
+            (0.71, 0.36, 1.40, 0.10),
+        )
+    ]
+    join_rings(mesh, cabin[0], cabin[1], paint)
+    join_rings(mesh, cabin[1], cabin[2], (60, 71, 75), pillar=paint)
+    join_rings(mesh, cabin[2], cabin[3], paint)
+    cap_ring(mesh, cabin[-1], paint)
+
+    # Wheels are faceted cylinders with the outer caps and hubs facing the curb.
+    angles = np.arange(12) * np.pi / 6
+    circle = np.column_stack((np.cos(angles), np.sin(angles)))
+    radius = 0.265
+    for side in (-1, 1):
+        for axle in (-length * 0.29, length * 0.29):
+            outside = side * (width / 2 - 0.018)
+            tread = circle * radius + (axle, radius)
+            inner = np.column_stack((np.full(12, outside - side * 0.16), tread))
+            outer = np.column_stack((np.full(12, outside), tread))
+            join_rings(
+                mesh,
+                inner if side > 0 else outer,
+                outer if side > 0 else inner,
+                (34, 33, 32),
+            )
+            cap_ring(mesh, outer if side > 0 else outer[::-1], (35, 35, 35))
+            hub = np.column_stack(
+                (np.full(12, outside + side * 0.006), circle * 0.139 + (axle, radius))
+            )
+            cap_ring(mesh, hub if side > 0 else hub[::-1], (135, 139, 136))
+
+    # Follow the bumper slope so the fixtures remain flush with the body.
+    for side in (-1, 1):
+        color = (224, 218, 185) if side < 0 else (153, 35, 26)
+
+        def lens(x, z, side=side):
+            taper = (z - 0.51) / (0.76 - 0.51) * 0.04
+            return (x, side * (length * (1 - taper) / 2 + 0.003), z)
+
+        for x in (-width * 0.31, width * 0.31):
+            a, b = x - 0.095, x + 0.095
+            face = [lens(a, 0.55), lens(b, 0.55), lens(b, 0.68), lens(a, 0.68)]
+            quad(mesh, *(face if side < 0 else face[::-1]), color)
+    return mesh
+
+
+class ParkedCars:
+    curb_gap = 0.16
+    sun = np.array((0.68, -0.36, 0.64))
+
+    def __init__(self, seed, half):
+        rng = random.Random(f"parked-cars:{seed}")
+        lane = rng.choice((-1, 1))
+        self.sites = []
+        self.triangles = []
+        self.shadow_masses = []
+        for station in (10, 29, 58, 93):
+            width = rng.uniform(1.62, 1.79)
+            length = rng.uniform(3.84, 4.25)
+            site = ParkingSpace(
+                lane * (half - self.curb_gap - width / 2),
+                station + rng.uniform(-1.9, 1.9),
+                width,
+                length,
+            )
+            self.sites.append(site)
+            paint = rng.choice(
+                (
+                    (146, 151, 150),
+                    (54, 73, 91),
+                    (113, 53, 47),
+                    (79, 95, 85),
+                    (171, 165, 145),
+                )
+            )
+            orientation = rng.choice((-1, 1))
+            center = np.array((site.x, site.y, 0))
+            for triangle, color in car_mesh(width, length, paint):
+                self.triangles.append(
+                    (center + triangle * (orientation, orientation, 1), color)
+                )
+            self.shadow_masses.extend(
+                (center - (w / 2, l / 2, 0), center + (w / 2, l / 2, z))
+                for w, l, z in (
+                    (width, length, 0.86),
+                    (width * 0.78, length * 0.44, 1.40),
+                )
+            )
+
+    def shade_road(self, shaded, points):
+        """Concentrate contact shadow beneath the chassis, even in roof shade."""
+        x, y = points[:, :2].T
+        brightness = np.ones(len(points))
+        for site in self.sites:
+            dx = abs(x - site.x) / (site.width * 0.64)
+            dy = abs(y - site.y) / (site.length * 0.58)
+            edge = np.maximum(dx, dy)
+            brightness *= 0.60 + 0.40 * np.clip((edge - 0.65) / 0.35, 0, 1)
+        return np.uint8(shaded * brightness[:, None])
+
+    def draw(self, camera, frame, depth):
+        for triangle, rgb in self.triangles:
+            rect = camera.bounds(triangle.min(axis=0), triangle.max(axis=0))
+            if rect is None:
+                continue
+            rays = camera.rays[rect]
+            origin = triangle[0]
+            a, b = triangle[1:] - origin
+            normal = np.cross(a, b)
+            denom = rays @ normal
+            t = np.divide(
+                (origin - camera.eye) @ normal,
+                denom,
+                out=np.zeros_like(denom),
+                where=abs(denom) > 1e-12,
+            )
+            pixels = (t > 0.01) & (t < depth[rect])
+            if not pixels.any():
+                continue
+            offset = camera.eye + t[pixels, None] * rays[pixels] - origin
+            aa, bb, ab = a @ a, b @ b, a @ b
+            scale = aa * bb - ab**2
+            u = ((offset @ a) * bb - (offset @ b) * ab) / scale
+            v = ((offset @ b) * aa - (offset @ a) * ab) / scale
+            pixels[pixels] = (u >= 0) & (v >= 0) & (u + v <= 1)
+            daylight = 0.73 + 0.33 * max(
+                0, (normal @ self.sun) / np.linalg.norm(normal)
+            )
+            frame[rect][pixels] = np.uint8(np.clip(np.array(rgb) * daylight, 0, 255))
+            depth[rect][pixels] = t[pixels]
