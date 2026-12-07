@@ -396,7 +396,12 @@ def render(
                 if reflections is not None and axis == 0 and mat.name == "Window glass":
                     frame[rect][visible] = reflections.color(points, camera.eye, sign)
                 else:
-                    if shadows is not None and axis == 2 and sign == 1 and plane <= 0.155:
+                    if (
+                        shadows is not None
+                        and axis == 2
+                        and sign == 1
+                        and plane <= 0.155
+                    ):
                         shaded = shade(
                             mat, points, axis, sign, half, shadowed=shadows.mask(points)
                         )
