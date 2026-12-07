@@ -48,3 +48,12 @@ With `--roof-shadows`, pavement darkens where the seeded roof mass blocks direct
 python render_street.py --seed 93 --heading 28 --roof-shadows --output roof-shadows.png
 python render_street.py --seed 93 --heading 28 --narrow --roof-shadows --output narrow-shadows.png
 ```
+
+## Vary rowhouse stoops
+
+Pass `--varied-stoops` to choose an outer entrance bay and a three- or four-step stoop for each rowhouse from the block seed. The [comparison image](examples/varied-stoops.jpg) shows the default on the left and varied entrances on the right.
+
+```sh
+python render_street.py --seed 83 --heading 76 --varied-stoops --output stoops.png
+python render_street.py --seed 97 --narrow --heading 73 --varied-stoops --output narrow-stoops.png
+```
