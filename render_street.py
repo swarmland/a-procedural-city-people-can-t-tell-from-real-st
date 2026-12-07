@@ -269,9 +269,43 @@ class FacadeReflections:
         return np.uint8(np.clip(radiance, 0, 1) ** (1 / 2.2) * 255)
 
 
-def render(seed, narrow, output, heading, *, glazing=False):
+class RoadRepairs:
+    """Seeded asphalt repairs and flush cast-iron covers on the road surface."""
+
+    def __init__(self, seed, half):
+        rng = random.Random(f"road-repairs:{seed}")
+        self.sites = []
+        for station, distance in enumerate((5.5, 11, 18, 26, 39, 55, 74, 98)):
+            x = (-1 if station % 2 else 1) * rng.uniform(0.22, 0.52) * half
+            y = distance + rng.uniform(-0.65, 0.65)
+            self.sites.append((x, y, rng.uniform(0.60, 0.85), station % 3 != 2))
+
+    def color(self, shaded, points):
+        x, y = points[:, :2].T
+        brightness = np.ones(len(points))
+        for cx, cy, radius, cover in self.sites:
+            nearby = (abs(x - cx) < 1.30 * radius) & (abs(y - cy) < 1.70 * radius)
+            if not nearby.any():
+                continue
+            dx, dy = x[nearby] - cx, y[nearby] - cy
+            # Offset repair seams interrupt the road's regular texture.
+            edge = np.maximum(abs(dx + 0.15 * dy), abs(dy - 0.1 * dx) / 1.50)
+            seam = radius + 0.035 * np.sin(dx * 26 + dy * 17)
+            tone = np.where(edge < seam - 0.025, 0.79, np.where(edge < seam, 0.65, 1.0))
+            if cover:
+                radial = dx * dx + dy * dy
+                inside = radial < 0.33**2
+                relief = np.sin(dx * 85) * np.sin(dy * 85)
+                iron = 0.83 + 0.09 * relief
+                tone = np.where(inside, iron, np.where(radial < 0.36**2, 0.56, tone))
+            brightness[nearby] *= tone
+        return np.uint8(np.clip(shaded * brightness[:, None], 0, 255))
+
+
+def render(seed, narrow, output, heading, *, glazing=False, road_repairs=False):
     half, block = build(seed, narrow)
     camera = Camera(half, heading)
+    repairs = RoadRepairs(seed, half) if road_repairs else None
     reflections = FacadeReflections(block, half + 2.35) if glazing else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
@@ -302,7 +336,15 @@ def render(seed, narrow, output, heading, *, glazing=False):
                 if reflections is not None and axis == 0 and mat.name == "Window glass":
                     frame[rect][visible] = reflections.color(points, camera.eye, sign)
                 else:
-                    frame[rect][visible] = shade(mat, points, axis, sign, half)
+                    shaded = shade(mat, points, axis, sign, half)
+                    if (
+                        repairs is not None
+                        and mat.name == "Weathered asphalt"
+                        and axis == 2
+                        and sign == 1
+                    ):
+                        shaded = repairs.color(shaded, points)
+                    frame[rect][visible] = shaded
                 depth[rect][visible] = t[visible]
     output.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(frame).resize((960, 540), Image.Resampling.LANCZOS).save(
@@ -325,7 +367,19 @@ if __name__ == "__main__":
         action="store_true",
         help="Reflect the opposing row and sky in street-facing panes",
     )
+    parser.add_argument(
+        "--road-repairs",
+        action="store_true",
+        help="Show asphalt seams and utility covers",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
-    render(args.seed, args.narrow, args.output, args.heading, glazing=args.glazing)
+    render(
+        args.seed,
+        args.narrow,
+        args.output,
+        args.heading,
+        glazing=args.glazing,
+        road_repairs=args.road_repairs,
+    )

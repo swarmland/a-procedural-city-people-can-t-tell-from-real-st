@@ -30,3 +30,12 @@ python render_street.py --seed 17 --glazing --output along-glass.png
 ```
 
 The [comparison image](examples/window-glazing.jpg) shows the default glass on the left and the reflection pass on the right. The top row faces the houses. The lower row looks down the street. Reflections sample a low-resolution elevation of the opposite frontage. They include its roofline, frames and doors.
+
+## Compare road repairs
+
+Pass `--road-repairs` to add seeded asphalt seams and flush utility covers on the road. Compare [the normal and narrow streets](examples/road-repairs.jpg) at the same seed and heading. The left column shows the default render, and the right column shows the road treatment. The public study deck remains frozen.
+
+```sh
+python render_street.py --seed 71 --heading 31 --road-repairs --output road-repairs.png
+python render_street.py --seed 71 --heading 31 --narrow --road-repairs --output narrow-repairs.png
+```
