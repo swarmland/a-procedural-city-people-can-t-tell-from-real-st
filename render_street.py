@@ -74,6 +74,7 @@ class Block:
         self.frontages = {}
         self.shadow_envelopes = []
         self.setback_plots = {}
+        self.railings = None
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -180,6 +181,39 @@ def door_millwork(detail, paint, center, divided, latch_side, brass):
     detail(hardware, 0.181, latch_y, 1.466, 0.035, 0.055, 0.052)
 
 
+class StoopRailings:
+    """Paired rails with posts placed at tread centers."""
+
+    post_radius = 0.015
+    rail_radius = 0.022
+
+    def __init__(self):
+        self.segments = []
+
+    def add(self, side, wall, doorway, steps, tread, rise, stair_width):
+        inset = stair_width / 2 - 0.042
+        for y in (doorway - inset, doorway + inset):
+            tops = []
+            for step in range(steps):
+                x = side * (wall - (steps - step - 0.5) * tread)
+                bottom = np.array((x, y, 0.14 + (step + 1) * rise))
+                top = bottom + (0, 0, 0.81)
+                self.segments.append((bottom, top, self.post_radius))
+                tops.append(top)
+            self.segments.append((tops[0], tops[-1], self.rail_radius))
+
+    def draw(self, camera, frame, depth, sun):
+        for start, end, radius in self.segments:
+            hit = segment_hit(camera, depth, start, end, radius)
+            if hit is None:
+                continue
+            rect, visible, distance, gap = hit
+            ambient = np.clip(gap[visible] @ sun / radius, -0.7, 0.9)
+            brightness = 43 + 13 * ambient
+            frame[rect][visible] = np.uint8(brightness[:, None] * (1, 0.98, 0.94))
+            depth[rect][visible] = distance[visible]
+
+
 def build(
     seed,
     narrow,
@@ -190,12 +224,15 @@ def build(
     sidewalk_slabs=False,
     door_details=False,
     varied_rooflines=False,
+    stoop_railings=False,
 ):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     door_rng = random.Random(f"door-details:{seed}") if door_details else None
     roof_rng = random.Random(f"varied-rooflines:{seed}") if varied_rooflines else None
     block = Block()
+    if stoop_railings:
+        block.railings = StoopRailings()
     road = Material("Weathered asphalt", (0.080, 0.078, 0.074), 40)
     concrete = Material("Sidewalk slabs", (0.42, 0.38, 0.32), 9)
     stone = Material("Limestone", (0.55, 0.48, 0.38), 18)
@@ -364,6 +401,10 @@ def build(
                                 depth,
                                 stair_width,
                                 rise,
+                            )
+                        if block.railings is not None:
+                            block.railings.add(
+                                side, wall, y, steps, tread, rise, stair_width
                             )
                         continue
                     z = WINDOW_SILL + floor * STOREY_HEIGHT
@@ -1200,6 +1241,7 @@ def render(
     door_details=False,
     varied_rooflines=False,
     directional_clouds=False,
+    stoop_railings=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1216,6 +1258,7 @@ def render(
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
         varied_rooflines=varied_rooflines,
+        stoop_railings=stoop_railings,
     )
     camera = Camera(
         half,
@@ -1330,6 +1373,8 @@ def render(
                         shaded = cars.shade_road(shaded, points)
                     frame[rect][visible] = shaded
                 depth[rect][visible] = t[visible]
+    if block.railings is not None:
+        block.railings.draw(camera, frame, depth, sun)
     if cars is not None:
         cars.draw(camera, frame, depth)
     if utilities is not None:
@@ -1464,6 +1509,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Add thin clouds to the sky and window reflections",
     )
+    parser.add_argument(
+        "--stoop-railings",
+        action="store_true",
+        help="Add metal handrails along the edges of rowhouse stoops",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1496,6 +1546,7 @@ if __name__ == "__main__":
         door_details=args.door_details,
         varied_rooflines=args.varied_rooflines,
         directional_clouds=args.directional_clouds,
+        stoop_railings=args.stoop_railings,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,

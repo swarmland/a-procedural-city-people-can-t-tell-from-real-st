@@ -193,3 +193,12 @@ Pass `--directional-clouds` for thin seeded clouds. Their positions follow world
 python render_street.py --seed 401 --heading 50 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --camera-height 1.65 --camera-pitch 13 --horizontal-fov 83 --directional-clouds --output cloudy-street.png
 python render_street.py --seed 419 --narrow --heading 38 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --camera-height 1.65 --camera-pitch 13 --horizontal-fov 83 --directional-clouds --output cloudy-narrow-street.png
 ```
+
+## Stoop handrails
+
+Pass `--stoop-railings` for dark metal handrails seated on the original treads. They follow each stair's rise while leaving room to walk between them. The [matched crops](examples/stoop-railings.jpg) show the rails on the right.
+
+```sh
+python render_street.py --seed 431 --heading 70 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --output railings.png
+python render_street.py --seed 439 --narrow --heading 61 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --output narrow-railings.png
+```
