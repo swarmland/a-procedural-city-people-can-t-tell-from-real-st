@@ -6,6 +6,8 @@ from itertools import pairwise
 
 import numpy as np
 
+CABIN_GLASS = (60, 71, 75)
+
 
 @dataclass(frozen=True)
 class ParkingSpace:
@@ -166,7 +168,7 @@ def car_mesh(width, length, paint, *, cabin=None, bumper_details=False):
     if cabin is None:
         cabin = cabin_rings(width, length, "standard")
     join_rings(mesh, cabin[0], cabin[1], paint)
-    join_rings(mesh, cabin[1], cabin[2], (60, 71, 75), pillar=paint)
+    join_rings(mesh, cabin[1], cabin[2], CABIN_GLASS, pillar=paint)
     join_rings(mesh, cabin[2], cabin[3], paint)
     cap_ring(mesh, cabin[-1], paint)
 
@@ -207,6 +209,19 @@ def car_mesh(width, length, paint, *, cabin=None, bumper_details=False):
     if bumper_details:
         add_bumper_details(mesh, width, length)
     return mesh
+
+
+def cabin_reflection(rays, normal, shaded, sky):
+    """Sample the sky along reflection rays, with a muted roadward tone."""
+    unit = rays / np.linalg.norm(rays, axis=1)[:, None]
+    incidence = unit @ normal
+    reflected = unit - 2 * incidence[:, None] * normal
+    sky_share = np.clip(0.5 + reflected[:, 2] / 0.14, 0, 1)[:, None]
+    road_tone = np.array((87, 85, 81))
+    sky_tone = sky(reflected) * (0.88, 0.94, 1.0)
+    environment = road_tone + sky_share * (sky_tone - road_tone)
+    fresnel = (0.19 + 0.48 * (1 - np.minimum(1, abs(incidence))) ** 5)[:, None]
+    return np.uint8(np.clip(shaded + fresnel * (environment - shaded), 0, 255))
 
 
 class ParkedCars:
@@ -279,7 +294,7 @@ class ParkedCars:
             brightness *= 0.60 + 0.40 * np.clip((edge - 0.65) / 0.35, 0, 1)
         return np.uint8(shaded * brightness[:, None])
 
-    def draw(self, camera, frame, depth):
+    def draw(self, camera, frame, depth, sky=None):
         for triangle, rgb in self.triangles:
             rect = camera.bounds(triangle.min(axis=0), triangle.max(axis=0))
             if rect is None:
@@ -304,8 +319,13 @@ class ParkedCars:
             u = ((offset @ a) * bb - (offset @ b) * ab) / scale
             v = ((offset @ b) * aa - (offset @ a) * ab) / scale
             pixels[pixels] = (u >= 0) & (v >= 0) & (u + v <= 1)
-            daylight = 0.73 + 0.33 * max(
-                0, (normal @ self.sun) / np.linalg.norm(normal)
-            )
-            frame[rect][pixels] = np.uint8(np.clip(np.array(rgb) * daylight, 0, 255))
+            normal_length = np.linalg.norm(normal)
+            daylight = 0.73 + 0.33 * max(0, (normal @ self.sun) / normal_length)
+            shaded = np.array(rgb) * daylight
+            if sky is not None and rgb == CABIN_GLASS:
+                frame[rect][pixels] = cabin_reflection(
+                    rays[pixels], normal / normal_length, shaded, sky
+                )
+            else:
+                frame[rect][pixels] = np.uint8(np.clip(shaded, 0, 255))
             depth[rect][pixels] = t[pixels]

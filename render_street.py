@@ -2086,6 +2086,7 @@ def render(
     parked_cars=False,
     varied_cars=False,
     bumper_details=False,
+    car_glazing=False,
     sun_azimuth=None,
     sun_altitude=None,
     facade_shadows=False,
@@ -2167,7 +2168,7 @@ def render(
             second_block=second_block_trees,
         )
     cars = None
-    if parked_cars or varied_cars or bumper_details:
+    if parked_cars or varied_cars or bumper_details or car_glazing:
         # The baseline corpus build only needs this module's default renderer.
         from parked_cars import ParkedCars
 
@@ -2315,7 +2316,13 @@ def render(
     if block.shrubs is not None:
         block.shrubs.draw(camera, frame, depth, sun)
     if cars is not None:
-        cars.draw(camera, frame, depth)
+
+        def reflected_sky(directions):
+            if clouds is not None:
+                return clouds.color(directions)
+            return sky_color(directions[:, 2])
+
+        cars.draw(camera, frame, depth, reflected_sky if car_glazing else None)
     if utilities is not None:
         utilities.draw(camera, frame, depth, sun)
     if trees is not None:
@@ -2471,6 +2478,11 @@ if __name__ == "__main__":
         help="Show front grilles and rear plates on parked cars",
     )
     parser.add_argument(
+        "--car-glazing",
+        action="store_true",
+        help="Reflect the daylight sky in parked-car windshield and side glass",
+    )
+    parser.add_argument(
         "--varied-rooflines",
         action="store_true",
         help="Vary rowhouse cornice heights and add masonry chimneys",
@@ -2593,6 +2605,7 @@ if __name__ == "__main__":
         parked_cars=args.parked_cars,
         varied_cars=args.varied_cars,
         bumper_details=args.bumper_details,
+        car_glazing=args.car_glazing,
         sun_azimuth=args.sun_azimuth,
         sun_altitude=args.sun_altitude,
         facade_shadows=args.facade_shadows,
