@@ -398,3 +398,12 @@ Pass `--garden-fences` to place low iron pickets on the garden walls. The rails 
 python render_street.py --seed 739 --camera-sidewalk right --camera-along 6 --heading -24 --camera-height 1.6 --camera-pitch -11 --horizontal-fov 66 --sun-azimuth 250 --sun-altitude 43 --detailed-street --garden-shrubs --entry-lanterns --garden-fences --output garden-fences.png
 python render_street.py --seed 733 --narrow --camera-sidewalk right --camera-along 3 --heading 64 --camera-height 1.6 --camera-pitch -7 --horizontal-fov 57 --sun-azimuth 75 --sun-altitude 42 --detailed-street --garden-shrubs --entry-lanterns --garden-fences --output narrow-garden-fences.png
 ```
+
+## Reflect daylight in parked-car glass
+
+Pass `--car-glazing` for soft sky reflections in the parked cars' windshield and side windows. The glass reflects more at grazing angles. The [matched crops](examples/car-glazing.jpg) show the reflections on the right.
+
+```bash
+python render_street.py --seed 653 --camera-along 5.73 --heading 22 --camera-height 1.49 --camera-pitch -8 --horizontal-fov 62 --sun-azimuth 155 --sun-altitude 38 --detailed-street --bumper-details --car-glazing --output car-glazing.png
+python render_street.py --seed 673 --narrow --camera-sidewalk right --camera-along 3 --heading 22 --camera-height 1.49 --camera-pitch -8 --horizontal-fov 62 --sun-azimuth 205 --sun-altitude 38 --detailed-street --bumper-details --car-glazing --output narrow-car-glazing.png
+```
