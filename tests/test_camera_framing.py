@@ -58,6 +58,9 @@ class CameraFramingTest(unittest.TestCase):
 
     def test_invalid_and_nonfinite_values_fail_before_ray_construction(self):
         for key, value in [
+            ("along", -12.01),
+            ("along", 116.01),
+            ("along", math.inf),
             ("height", 0.89),
             ("height", math.nan),
             ("pitch", -15.01),
@@ -67,3 +70,17 @@ class CameraFramingTest(unittest.TestCase):
         ]:
             with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                 Camera(4.3, 57, **{key: value})
+
+    def test_along_translates_eye_and_bounds_without_rotating_rays(self):
+        options = {"height": 1.65, "pitch": 6, "horizontal_fov": 79}
+        first = Camera(4.3, 37, **options)
+        moved = Camera(4.3, 37, along=96, **options)
+        shift = np.array((0, 96, 0))
+        np.testing.assert_array_equal(moved.eye, first.eye + shift)
+        np.testing.assert_array_equal(moved.rays, first.rays)
+        np.testing.assert_array_equal(moved.sky_direction_z, first.sky_direction_z)
+        target = first.eye + 8 * first.forward
+        low, high = target - 0.3, target + 0.3
+        self.assertEqual(
+            first.bounds(low, high), moved.bounds(low + shift, high + shift)
+        )
