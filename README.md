@@ -19,3 +19,14 @@ The [example frames](examples/) include seeds 17 and 29 and the narrow variant o
 ## Prepare the blind-test corpus
 
 Run `python prepare_corpus.py /path/to/new/corpus` in the renderer environment. It renders five seeds and normalizes both image classes to 960 × 540 RGB PNGs of equal byte length. The output is built in a temporary staging directory. Supply a new destination for each revision. Source records, credit and reuse terms are in the [photograph manifest](reference/philadelphia/README.md).
+
+## Compare window glass
+
+Pass `--glazing` to render street-facing panes with reflections of the opposing row and sky. Render the same seed, layout and heading without the flag to compare. The published baseline corpus uses the default glass.
+
+```sh
+python render_street.py --seed 33 --heading 82 --glazing --output front-glass.png
+python render_street.py --seed 17 --glazing --output along-glass.png
+```
+
+The [comparison image](examples/window-glazing.jpg) shows the default glass on the left and the reflection pass on the right. The top row faces the houses. The lower row looks down the street. Reflections sample a low-resolution elevation of the opposite frontage. They include its roofline, frames and doors.
