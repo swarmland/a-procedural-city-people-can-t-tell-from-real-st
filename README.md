@@ -93,6 +93,15 @@ python render_street.py --seed 149 --heading 63 --glazing --varied-stoops --maso
 python render_street.py --seed 153 --narrow --heading 77 --glazing --varied-stoops --masonry-weathering --output narrow-weathering.png
 ```
 
+## Paint selected brick rowhouses
+
+Pass `--painted-rowhouses` to give a few first-block houses a cream, sage or blue finish. Their brick faces and mortar share the paint color, with darker joints to keep the courses visible. The finish covers recessed masonry and decorative brick arches. The [matched views](examples/painted-rowhouses.jpg) show the original brick on the left and the painted houses on the right.
+
+```bash
+python render_street.py --seed 1515 --camera-along 15 --sun-azimuth 245 --sun-altitude 39 --camera-sidewalk right --heading 38 --camera-height 1.65 --camera-pitch 7 --horizontal-fov 71 --detailed-street --brick-window-arches --basement-windows --door-transoms --entry-lanterns --painted-rowhouses --output standard-painted-rowhouses.png
+python render_street.py --seed 1529 --narrow --camera-along 19 --sun-azimuth 248 --sun-altitude 44 --camera-sidewalk right --heading 38 --camera-height 1.65 --camera-pitch 7 --horizontal-fov 71 --detailed-street --brick-window-arches --basement-windows --door-transoms --entry-lanterns --painted-rowhouses --output narrow-painted-rowhouses.png
+```
+
 ## Recess rowhouse windows
 
 Pass `--recessed-windows` to set the sashes into the masonry. The [matched views](examples/recessed-windows.jpg) show the window depth on the right. At oblique angles, the brick edges partially hide the trim and glass.

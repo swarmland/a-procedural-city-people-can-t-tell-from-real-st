@@ -20,6 +20,7 @@ SUN = (0.68, -0.36, 0.64)
 BRICK_COURSE = 0.073
 BRICK_WIDTH = 0.21
 MORTAR_BED = 0.006
+BRICK_MORTAR_COLOR = (0.38, 0.32, 0.26)
 MORTAR_HEAD = 0.036
 DOWNSPOUT_RADIUS = 0.047
 SIDEWALK_SLABS = range(-10, 62)
@@ -83,6 +84,7 @@ class Material:
     color: tuple
     variation: int = 0
     brick: bool = False
+    mortar_color: tuple = BRICK_MORTAR_COLOR
 
 
 @dataclass(frozen=True)
@@ -880,6 +882,7 @@ def build(
     stoop_weathering=False,
     recessed_windows=False,
     brick_window_arches=False,
+    painted_rowhouses=False,
     basement_windows=False,
     front_gardens=False,
     sidewalk_slabs=False,
@@ -945,6 +948,23 @@ def build(
             )
         )
     ]
+    painted_bricks = (
+        [
+            Material(
+                f"Painted brick {name}",
+                color,
+                brick=True,
+                mortar_color=tuple(0.66 * channel for channel in color),
+            )
+            for name, color in (
+                ("cream", (0.64, 0.56, 0.44)),
+                ("sage", (0.235, 0.33, 0.265)),
+                ("blue", (0.219, 0.308, 0.388)),
+            )
+        ]
+        if painted_rowhouses
+        else []
+    )
     doors = [
         Material(f"Door {i}", c)
         for i, c in enumerate(
@@ -985,6 +1005,12 @@ def build(
                 )
             block.curb(stone, side, half, 2 * j, 1.99)
 
+        paint_rng = (
+            random.Random(f"painted-rowhouses:{seed}:{side}")
+            if painted_rowhouses
+            else None
+        )
+        painted_lot = -1
         first_house = len(block.boxes)
         start = -18
         lot = 0
@@ -998,6 +1024,12 @@ def build(
                 height += roof_rng.uniform(0.02, 0.34)
             mid = start + width / 2
             brick = rng.choice(bricks)
+            if paint_rng is not None:
+                # Leave bare brick between painted houses, including across groups.
+                if lot % 5 == 0:
+                    painted_lot = lot + paint_rng.randrange(4)
+                if lot == painted_lot:
+                    brick = paint_rng.choice(painted_bricks)
             if varied_stoops:
                 door_bay = entrance_rng.choice((0, 2))
                 steps = entrance_rng.choice((3, 4))
@@ -1364,7 +1396,17 @@ class BrickArch:
             & (points[:, 2] < self.top + 0.055)
         )
 
-    def color(self, shaded, points, footprint, brick, sun, trim_shadowed):
+    def color(
+        self,
+        shaded,
+        points,
+        footprint,
+        brick,
+        sun,
+        trim_shadowed,
+        *,
+        mortar_color=BRICK_MORTAR_COLOR,
+    ):
         u = points[:, 1] - self.center
         v = points[:, 2] - (self.bottom + self.rise - self.radius)
         radius = np.hypot(u, v)
@@ -1405,7 +1447,7 @@ class BrickArch:
         variation = np.clip(1 - tangent / 0.13, 0, 1)
         strength = 0.68 + 0.10 * variation * np.sin(2.3 * sector + self.center)
         linear = (1 - mortar[:, None]) * strength[:, None] * brick
-        linear += mortar[:, None] * np.array((0.38, 0.32, 0.26))
+        linear += mortar[:, None] * mortar_color
         light = 0.76 + 0.53 * max(0, self.normal * sun[0])
         if trim_shadowed is not None:
             light = np.where(trim_shadowed, 0.76, light)[:, None]
@@ -1487,7 +1529,7 @@ def shade(
         if brick_footprint is None:
             mortar = ((course % 1) < MORTAR_HEAD) | ((z % BRICK_COURSE) < MORTAR_BED)
             color = np.where(
-                mortar[:, None], (0.38, 0.32, 0.26), brightness[:, None] * color
+                mortar[:, None], mat.mortar_color, brightness[:, None] * color
             )
         else:
             width, rise = brick_footprint
@@ -1498,7 +1540,7 @@ def shade(
             average = 0.72 + 0.25 / 2
             brick_tone = average + (brightness - average) * detail
             color = (
-                mortar * (0.38, 0.32, 0.26) + (1 - mortar) * brick_tone[:, None] * color
+                mortar * mat.mortar_color + (1 - mortar) * brick_tone[:, None] * color
             )
         brightness[:] = 1
     elif mat.name == "Window glass":
@@ -3355,6 +3397,7 @@ def render(
     masonry_weathering=False,
     recessed_windows=False,
     brick_window_arches=False,
+    painted_rowhouses=False,
     basement_windows=False,
     leaf_off_trees=False,
     leaf_on_trees=False,
@@ -3419,6 +3462,7 @@ def render(
         stoop_weathering=stoop_weathering,
         recessed_windows=recessed_windows,
         brick_window_arches=brick_window_arches,
+        painted_rowhouses=painted_rowhouses,
         basement_windows=basement_windows,
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
@@ -3715,6 +3759,7 @@ def render(
                                 in_trim_shadow[arched]
                                 if in_trim_shadow is not None
                                 else None,
+                                mortar_color=mat.mortar_color,
                             )
                     if box_index in block.stoop_steps and (
                         (axis == 2 and sign == 1)
@@ -3883,6 +3928,11 @@ if __name__ == "__main__":
         "--utility-drops",
         action="store_true",
         help="Connect selected existing utility poles to nearby rowhouses",
+    )
+    parser.add_argument(
+        "--painted-rowhouses",
+        action="store_true",
+        help="Paint the brick and mortar of a few seeded first-block houses",
     )
     parser.add_argument(
         "--masonry-weathering",
@@ -4215,6 +4265,7 @@ if __name__ == "__main__":
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
         brick_window_arches=args.brick_window_arches,
+        painted_rowhouses=args.painted_rowhouses,
         basement_windows=args.basement_windows,
         leaf_off_trees=args.leaf_off_trees,
         leaf_on_trees=args.leaf_on_trees,
