@@ -425,3 +425,12 @@ Pass `--gutter-leaves` for a small scatter of fallen leaves beside street trees.
 python render_street.py --seed 769 --camera-sidewalk right --camera-along 14.4 --heading 19 --camera-height 1.31 --camera-pitch -14 --horizontal-fov 70 --sun-azimuth 245 --sun-altitude 43 --detailed-street --clustered-foliage --damp-asphalt --gutter-leaves --output gutter-leaves.png
 python render_street.py --seed 775 --narrow --camera-along 12.4 --heading 19 --camera-height 1.31 --camera-pitch -14 --horizontal-fov 70 --sun-azimuth 80 --sun-altitude 42 --detailed-street --clustered-foliage --damp-asphalt --gutter-leaves --output narrow-gutter-leaves.png
 ```
+
+## Add planted window boxes
+
+Pass `--window-boxes` for occasional bracket-mounted planters beneath ground-floor windows. The [matched crops](examples/window-boxes.jpg) show the boxes below the sashes on flush and setback façades.
+
+```bash
+python render_street.py --seed 784 --camera-sidewalk right --camera-along 5.21 --heading -18 --camera-height 1.49 --camera-pitch -9 --horizontal-fov 65 --sun-azimuth 250 --sun-altitude 43 --detailed-street --garden-fences --entry-lanterns --window-boxes --output window-boxes.png
+python render_street.py --seed 781 --narrow --camera-along 4.65 --heading -36 --camera-height 1.49 --camera-pitch -9 --horizontal-fov 65 --sun-azimuth 75 --sun-altitude 42 --detailed-street --garden-fences --entry-lanterns --window-boxes --output narrow-window-boxes.png
+```
