@@ -355,7 +355,9 @@ class Camera:
         return np.s_[y0:y1, x0:x1] if x1 > x0 and y1 > y0 else None
 
 
-def shade(mat, points, axis, sign, half, *, shadowed=None, sun=None):
+def shade(
+    mat, points, axis, sign, half, *, shadowed=None, sun=None, trim_shadowed=None
+):
     x, y, z = points.T
     color = np.array(mat.color)
     brightness = np.ones(len(x))
@@ -378,6 +380,8 @@ def shade(mat, points, axis, sign, half, *, shadowed=None, sun=None):
         brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
     # Directional daylight and a soft shadow from the sunward row on the pavement.
     light = 0.76 + 0.53 * max(0, sign * (SUN if sun is None else sun)[axis])
+    if trim_shadowed is not None:
+        light = np.where(trim_shadowed, 0.76, light)[:, None]
     if shadowed is not None:
         brightness *= np.where(shadowed, 0.69, 1.0)
     elif sun is None and axis == 2 and sign > 0:
@@ -673,6 +677,61 @@ class RoofShadows:
         return shadowed
 
 
+class TrimShadows:
+    """Project local trim onto masonry on the sun-facing frontage."""
+
+    def __init__(self, block, sun):
+        self.sun = sun
+        self.side = -1 if sun[0] > 0 else 1
+        trim = {"Limestone", "Painted wood", "Iron"}
+        boxes = [
+            (low, high)
+            for low, high, mat in block.frontages[self.side]
+            if mat.name in trim
+        ]
+        self.bounds = np.array(boxes).reshape(-1, 2, 3)
+
+    def mask(self, points, sign):
+        sx, sy, sz = self.sun
+        shadowed = np.zeros(len(points), dtype=bool)
+        if sx * sign <= 0 or sign != -self.side or not len(points):
+            return shadowed
+
+        plane = points[0, 0]
+        y, z = points[:, 1:].T
+        low, high = self.bounds[:, 0], self.bounds[:, 1]
+        start, end = RoofShadows.slab_limits(plane, low[:, 0], high[:, 0], sx)
+        start = np.maximum(start, 1e-5)
+        # Cull trim whose projected shadow misses the visible part of this face.
+        y0 = low[:, 1] - np.maximum(sy * start, sy * end)
+        y1 = high[:, 1] - np.minimum(sy * start, sy * end)
+        z0 = low[:, 2] - sz * end
+        z1 = high[:, 2] - sz * start
+        nearby = (
+            (end >= start)
+            & (y0 <= y.max())
+            & (y1 >= y.min())
+            & (z0 <= z.max())
+            & (z1 >= z.min())
+        )
+        for i in np.flatnonzero(nearby):
+            active = (
+                (~shadowed) & (y >= y0[i]) & (y <= y1[i]) & (z >= z0[i]) & (z <= z1[i])
+            )
+            if not active.any():
+                continue
+            enter_y, leave_y = RoofShadows.slab_limits(
+                y[active], low[i, 1], high[i, 1], sy
+            )
+            enter_z, leave_z = RoofShadows.slab_limits(
+                z[active], low[i, 2], high[i, 2], sz
+            )
+            enter = np.maximum(np.maximum(enter_y, enter_z), start[i])
+            leave = np.minimum(np.minimum(leave_y, leave_z), end[i])
+            shadowed[active] = enter <= leave
+        return shadowed
+
+
 def curbside_sites(block, side, stations, clearance):
     stair_ranges = [
         (low[1] - clearance, high[1] + clearance)
@@ -895,6 +954,7 @@ def render(
     parked_cars=False,
     sun_azimuth=None,
     sun_altitude=None,
+    facade_shadows=False,
 ):
     custom_sun = daylight_direction(sun_azimuth, sun_altitude)
     sun = SUN if custom_sun is None else custom_sun
@@ -923,6 +983,7 @@ def render(
     repairs = RoadRepairs(seed, half) if road_repairs else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     reflections = FacadeReflections(block, half + 2.35, sun) if glazing else None
+    trim_shadows = TrimShadows(block, sun) if facade_shadows else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
@@ -952,23 +1013,25 @@ def render(
                 if reflections is not None and axis == 0 and mat.name == "Window glass":
                     frame[rect][visible] = reflections.color(points, camera.eye, sign)
                 else:
+                    shading = lighting
                     if (
                         shadows is not None
                         and axis == 2
                         and sign == 1
                         and plane <= 0.155
                     ):
-                        shaded = shade(
-                            mat,
-                            points,
-                            axis,
-                            sign,
-                            half,
-                            shadowed=shadows.mask(points),
+                        shading = {**lighting, "shadowed": shadows.mask(points)}
+                    elif (
+                        trim_shadows is not None
+                        and axis == 0
+                        and mat.brick
+                        and sign * sun[0] > 0
+                    ):
+                        shading = {
                             **lighting,
-                        )
-                    else:
-                        shaded = shade(mat, points, axis, sign, half, **lighting)
+                            "trim_shadowed": trim_shadows.mask(points, sign),
+                        }
+                    shaded = shade(mat, points, axis, sign, half, **shading)
                     if weathering is not None and mat.brick and axis < 2:
                         shaded = weathering.color(shaded, points, axis)
                     if (
@@ -1069,6 +1132,11 @@ if __name__ == "__main__":
         type=float,
         help="Sun elevation in degrees above the horizon (1–90)",
     )
+    parser.add_argument(
+        "--facade-shadows",
+        action="store_true",
+        help="Cast trim shadows onto sun-facing brick",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1093,4 +1161,5 @@ if __name__ == "__main__":
         parked_cars=args.parked_cars,
         sun_azimuth=args.sun_azimuth,
         sun_altitude=args.sun_altitude,
+        facade_shadows=args.facade_shadows,
     )

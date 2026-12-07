@@ -121,3 +121,12 @@ Use `--sun-azimuth` to set the bearing in degrees, from positive Y along the str
 ```sh
 python render_street.py --seed 251 --heading 35 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 40 --output daylight.png
 ```
+
+## Cast trim shadows onto brick
+
+Pass `--facade-shadows` to let modeled sills, lintels, and cornices shade the sun-facing brick. The [matched views](examples/trim-shadows.jpg) show the effect on the right.
+
+```sh
+python render_street.py --seed 263 --heading 65 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --output trim-shadows.png
+python render_street.py --seed 269 --narrow --heading 57 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --output narrow-trim-shadows.png
+```
