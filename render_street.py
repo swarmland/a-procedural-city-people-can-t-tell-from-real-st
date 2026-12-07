@@ -159,6 +159,27 @@ def front_garden(detail, start, width, setback, doorway, stair_width):
         detail(cap, setback - 0.11, center, 0.31, 0.22, span, 0.055)
 
 
+def door_millwork(detail, paint, center, divided, latch_side, brass):
+    """Set shallow panel profiles and a latch on the front of the existing leaf."""
+    panel = Material("Door panel", tuple(channel * 0.82 for channel in paint.color))
+    molding = Material("Door molding", tuple(channel * 1.16 for channel in paint.color))
+    hardware = Material(
+        "Door hardware", (0.34, 0.205, 0.075) if brass else (0.07, 0.062, 0.052)
+    )
+    centers, width = (
+        ((center - 0.166, center + 0.166), 0.27) if divided else ((center,), 0.60)
+    )
+    for y in centers:
+        detail(panel, 0.153, y, 0.83, 0.005, width, 0.66)
+        for z in (0.81, 1.49):
+            detail(molding, 0.158, y, z, 0.016, width + 0.044, 0.022)
+        for edge in (y - width / 2 - 0.011, y + width / 2 + 0.011):
+            detail(molding, 0.158, edge, 0.832, 0.016, 0.022, 0.658)
+    latch_y = center + latch_side * 0.373
+    detail(hardware, 0.157, latch_y, 1.40, 0.014, 0.068, 0.14)
+    detail(hardware, 0.181, latch_y, 1.466, 0.035, 0.055, 0.052)
+
+
 def build(
     seed,
     narrow,
@@ -167,9 +188,11 @@ def build(
     recessed_windows=False,
     front_gardens=False,
     sidewalk_slabs=False,
+    door_details=False,
 ):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
+    door_rng = random.Random(f"door-details:{seed}") if door_details else None
     block = Block()
     road = Material("Weathered asphalt", (0.080, 0.078, 0.074), 40)
     concrete = Material("Sidewalk slabs", (0.42, 0.38, 0.32), 9)
@@ -292,8 +315,18 @@ def build(
                     y = start + width * (bay + 0.5) / 3
                     if floor == 0 and bay == door_bay:
                         detail(wood, 0.06, y, 0.64, 0.12, 1.12, 2.21)
-                        detail(rng.choice(doors), 0.135, y, 0.65, 0.035, 0.94, 2.02)
+                        paint = rng.choice(doors)
+                        detail(paint, 0.135, y, 0.65, 0.035, 0.94, 2.02)
                         detail(pane, 0.159, y, 1.66, 0.02, 0.58, 0.73)
+                        if door_rng is not None:
+                            door_millwork(
+                                detail,
+                                paint,
+                                y,
+                                divided=door_rng.choice((False, True)),
+                                latch_side=door_rng.choice((-1, 1)),
+                                brass=door_rng.choice((False, True)),
+                            )
                         for step in range(steps):
                             depth = (steps - step) * tread
                             detail(
@@ -652,6 +685,9 @@ class FacadeReflections:
                 return min(abs(low[0]), abs(high[0]))
 
             for low, high, mat in sorted(boxes, key=distance, reverse=True):
+                # Keep the door leaf as the coarse reflection of its small trim.
+                if mat.name in ("Door panel", "Door molding", "Door hardware"):
+                    continue
                 x0, x1 = np.rint(
                     (np.array((low[1], high[1])) - start) * self.density
                 ).astype(int)
@@ -1059,6 +1095,7 @@ def render(
     facade_shadows=False,
     brick_filtering=False,
     sidewalk_slabs=False,
+    door_details=False,
 ):
     custom_sun = daylight_direction(sun_azimuth, sun_altitude)
     sun = SUN if custom_sun is None else custom_sun
@@ -1070,6 +1107,7 @@ def render(
         recessed_windows=recessed_windows,
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
+        door_details=door_details,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     trees = StreetTrees(seed, half, block, utilities, sun) if leaf_off_trees else None
@@ -1267,6 +1305,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Vary sidewalk concrete and shade the joints between slabs",
     )
+    parser.add_argument(
+        "--door-details",
+        action="store_true",
+        help="Add profile and hardware to rowhouse doors",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1294,4 +1337,5 @@ if __name__ == "__main__":
         facade_shadows=args.facade_shadows,
         brick_filtering=args.brick_filtering,
         sidewalk_slabs=args.sidewalk_slabs,
+        door_details=args.door_details,
     )
