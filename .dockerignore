@@ -8,6 +8,7 @@
 !reference/
 !reference/philadelphia/
 !reference/philadelphia/*.jpg
+!reference/philadelphia/SHA256SUMS
 !static/
 !static/*
 !templates/

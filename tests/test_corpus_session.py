@@ -1,5 +1,6 @@
 import hashlib
 import io
+import shutil
 import struct
 import tempfile
 import unittest
@@ -8,10 +9,20 @@ from pathlib import Path
 from PIL import Image
 
 from app import create_app
-from prepare_corpus import prepare
+from prepare_corpus import prepare, verify_reference_photos
 
 
 class CorpusSessionTest(unittest.TestCase):
+    def test_reference_manifest_rejects_a_substituted_jpeg(self):
+        sources = Path(__file__).resolve().parents[1] / "reference" / "philadelphia"
+        with tempfile.TemporaryDirectory() as directory:
+            copies = Path(directory) / "reference"
+            shutil.copytree(sources, copies)
+            verify_reference_photos(copies)
+            shutil.copyfile(copies / "56289.jpg", copies / "56276.jpg")
+            with self.assertRaisesRegex(ValueError, r"differs.*56276[.]jpg"):
+                verify_reference_photos(copies)
+
     def test_full_deck_from_reference_photographs_and_seeds(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
