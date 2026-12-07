@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 
-from render_street import CROSS_STREET_FAR, build, face_label_opacity
+from render_street import CROSS_STREET_FAR, MarketDisplay, build, face_label_opacity
 
 
 class CornerStorefrontTest(unittest.TestCase):
@@ -80,3 +80,46 @@ class CornerStorefrontTest(unittest.TestCase):
         opacity = face_label_opacity(points, bitmap, low, high, 1, -1)
         np.testing.assert_allclose(opacity.ravel(), bitmap.ravel(), atol=1e-11, rtol=0)
         self.assertGreater(opacity.max(), 0.95)
+
+    def test_display_panes_show_recessed_objects_from_both_sidewalks(self):
+        for seed, narrow in ((812, False), (813, True)):
+            with self.subTest(narrow=narrow):
+                half, block = build(seed, narrow, market_awning=True)
+                eyes = np.array(((-half - 1, 116, 1.65), (half + 1, 116, 1.65)))
+                glazing = [
+                    index
+                    for index, (_, _, material) in enumerate(block.boxes)
+                    if material.name == "Storefront display glass"
+                ]
+                self.assertEqual(block.storefront_display, glazing[1:])
+                self.assertEqual(len(block.storefront_display), 2)
+                for bay, index in enumerate(block.storefront_display):
+                    low, high, _ = block.boxes[index]
+                    display = MarketDisplay(seed, bay, low, high)
+                    shifts = []
+                    for front, back, color in display.objects:
+                        if back[2] - front[2] < 0.1:
+                            continue  # Shelf boards are thinner than the packages.
+                        center = low + (front + back) / 2
+                        center[1] = low[1] + front[1]
+                        rays = center - eyes
+                        pane = (
+                            center - rays * ((center[1] - low[1]) / rays[:, 1])[:, None]
+                        )
+                        if not np.all((low <= pane + 1e-12) & (pane <= high + 1e-12)):
+                            continue
+                        if not np.allclose(display.interior(pane, rays), color):
+                            continue  # A nearer package can hide this one.
+                        fixed_pane = pane[:1]
+                        if np.allclose(
+                            display.interior(fixed_pane, fixed_pane - eyes[1]), color
+                        ):
+                            continue
+                        shifts.append(abs(pane[0, 0] - pane[1, 0]))
+                        self.assertTrue(
+                            np.all(
+                                display.color(pane, rays, True)
+                                < display.color(pane, rays, False)
+                            )
+                        )
+                    self.assertGreater(max(shifts, default=0), 0.1)
