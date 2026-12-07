@@ -22,6 +22,9 @@ BRICK_WIDTH = 0.21
 MORTAR_BED = 0.006
 MORTAR_HEAD = 0.036
 SIDEWALK_SLABS = range(-10, 62)
+CROSS_STREET_NEAR = 126.0
+CROSS_STREET_FAR = 136.5
+SECOND_BLOCK_END = 200.0
 DETAILED_STREET_FLAGS = (
     "glazing",
     "road_repairs",
@@ -235,6 +238,63 @@ class StoopRailings:
             depth[rect][visible] = distance[visible]
 
 
+def build_cross_street(block, half, walk, concrete, stone, bricks, rng, recessed):
+    """Build corner frontages around an open crossing and a second block."""
+    glass = Material("Distant glazing", (0.068, 0.082, 0.085))
+    wall = half + walk
+    frontage = CROSS_STREET_FAR + walk
+
+    def masonry(x, y, width, depth, height):
+        block.box(rng.choice(bricks), x, y, 0, width, depth, height)
+        if recessed:
+            block.shadow_envelopes.append(block.boxes[-1])
+
+    near_walk_end = 2 * SIDEWALK_SLABS[-1] + 0.99
+    near_span = CROSS_STREET_NEAR - near_walk_end
+    far_span = SECOND_BLOCK_END - CROSS_STREET_FAR
+    for side in (-1, 1):
+        walk_x = side * (half + walk / 2)
+        curb_x = side * (half + 0.065)
+        for y, span in (
+            (near_walk_end + near_span / 2, near_span),
+            (CROSS_STREET_FAR + far_span / 2, far_span),
+        ):
+            block.box(concrete, walk_x, y, 0, walk, span, 0.14)
+            block.box(stone, curb_x, y, 0, 0.13, span, 0.155)
+        block.box(
+            concrete, side * (wall + 10), CROSS_STREET_FAR + walk / 2, 0, 20, walk, 0.14
+        )
+        for index in range(4):
+            x = side * (wall + (index + 0.5) * 5)
+            floors = rng.choice((2, 2, 3))
+            height = 0.5 + floors * STOREY_HEIGHT
+            masonry(x, frontage + 3.5, 5, 7, height)
+            block.box(stone, x, frontage - 0.05, height - 0.16, 5, 0.10, 0.16)
+            for bay in (-1.42, 0, 1.42):
+                for floor in range(floors):
+                    z = WINDOW_SILL + floor * STOREY_HEIGHT
+                    block.box(glass, x + bay, frontage - 0.022, z, 0.79, 0.045, 1.43)
+                    block.box(
+                        stone, x + bay, frontage - 0.065, z - 0.06, 0.93, 0.10, 0.06
+                    )
+
+        start = frontage + 7
+        while start < SECOND_BLOCK_END - 5:
+            width = rng.uniform(4.35, 5.45)
+            y = start + width / 2
+            floors = rng.choice((2, 2, 3))
+            height = 0.5 + floors * STOREY_HEIGHT
+            masonry(side * (wall + 3.5), y, 7, width, height)
+            block.box(stone, side * (wall - 0.05), y, height - 0.16, 0.10, width, 0.16)
+            for offset in (-width / 3, 0, width / 3):
+                for floor in range(floors):
+                    z = WINDOW_SILL + floor * STOREY_HEIGHT
+                    block.box(
+                        glass, side * (wall - 0.022), y + offset, z, 0.045, 0.78, 1.43
+                    )
+            start += width
+
+
 def build(
     seed,
     narrow,
@@ -246,6 +306,7 @@ def build(
     door_details=False,
     varied_rooflines=False,
     stoop_railings=False,
+    open_cross_street=False,
 ):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
@@ -299,7 +360,8 @@ def build(
             ),
             (range(15, 21), layout_rng.choice((1.40, 1.65, 1.80))),
         )
-    block.box(road, 0, 48, -0.3, 250, 250, 0.3)
+    road_end = SECOND_BLOCK_END + 12 if open_cross_street else 173
+    block.box(road, 0, (road_end - 77) / 2, -0.3, 250, road_end + 77, 0.3)
     for side in (-1, 1):
         if sidewalk_slabs:
             center = SIDEWALK_SLABS[0] + SIDEWALK_SLABS[-1]
@@ -443,11 +505,16 @@ def build(
         block.frontages[side] = block.boxes[first_house:]
         if plots:
             block.setback_plots[side] = plots
-    # A cross street closes the distant view.
-    for j in range(-5, 6):
-        block.box(rng.choice(bricks), j * 5, 128, 0, 5, 7, rng.uniform(6, 10))
-        if recessed_windows:
-            block.shadow_envelopes.append(block.boxes[-1])
+    if open_cross_street:
+        build_cross_street(
+            block, half, walk, concrete, stone, bricks, rng, recessed_windows
+        )
+    else:
+        # Buildings across the far street close the original view.
+        for j in range(-5, 6):
+            block.box(rng.choice(bricks), j * 5, 128, 0, 5, 7, rng.uniform(6, 10))
+            if recessed_windows:
+                block.shadow_envelopes.append(block.boxes[-1])
     return half, block
 
 
@@ -1292,6 +1359,7 @@ def render(
     directional_clouds=False,
     stoop_railings=False,
     window_shades=False,
+    open_cross_street=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1309,6 +1377,7 @@ def render(
         door_details=door_details,
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
+        open_cross_street=open_cross_street,
     )
     camera = Camera(
         half,
@@ -1585,6 +1654,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Combine the current street detail options for a preview",
     )
+    parser.add_argument(
+        "--open-cross-street",
+        action="store_true",
+        help="Open the far intersection and render a second block",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1622,6 +1696,7 @@ if __name__ == "__main__":
         directional_clouds=args.directional_clouds,
         stoop_railings=args.stoop_railings,
         window_shades=args.window_shades,
+        open_cross_street=args.open_cross_street,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,

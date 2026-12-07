@@ -228,3 +228,12 @@ Pass `--window-shades` for seeded fabric shades behind selected window panes. Sh
 python render_street.py --seed 443 --heading 74 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --window-shades --output window-shades.png
 python render_street.py --seed 451 --narrow --heading 67 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 43 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --varied-rooflines --directional-clouds --stoop-railings --window-shades --output narrow-window-shades.png
 ```
+
+## Continue the street through the far crossing
+
+Pass `--open-cross-street` for an open intersection and a second block beyond it. The [matched views](examples/open-cross-street.jpg) look along the street, with the open crossing on the right.
+
+```sh
+python render_street.py --seed 458 --heading 2 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 41 --detailed-street --open-cross-street --output crossing.png
+python render_street.py --seed 468 --narrow --heading 2 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 41 --detailed-street --open-cross-street --output narrow-crossing.png
+```
