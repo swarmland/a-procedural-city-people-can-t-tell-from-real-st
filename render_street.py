@@ -166,7 +166,7 @@ class Camera:
         return np.s_[y0:y1, x0:x1] if x1 > x0 and y1 > y0 else None
 
 
-def shade(mat, points, axis, sign, half):
+def shade(mat, points, axis, sign, half, *, shadowed=None):
     x, y, z = points.T
     color = np.array(mat.color)
     brightness = np.ones(len(x))
@@ -189,7 +189,9 @@ def shade(mat, points, axis, sign, half):
         brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
     # Directional daylight and a soft shadow from the sunward row on the pavement.
     light = 0.76 + 0.53 * max(0, sign * (0.68, -0.36, 0.64)[axis])
-    if axis == 2 and sign > 0:
+    if shadowed is not None:
+        brightness *= np.where(shadowed, 0.69, 1.0)
+    elif axis == 2 and sign > 0:
         edge = half + 2.35 - 4.7 + 0.23 * np.sin(y * 0.53)
         brightness *= 0.74 + 0.26 * np.clip((edge - x + 0.2) / 0.4, 0, 1)
     return np.uint8(
@@ -302,9 +304,50 @@ class RoadRepairs:
         return np.uint8(np.clip(shaded * brightness[:, None], 0, 255))
 
 
-def render(seed, narrow, output, heading, *, glazing=False, road_repairs=False):
+class RoofShadows:
+    """Trace sun rays from visible pavement into the seeded building masses."""
+
+    sun_x, sun_y, sun_z = 0.68, -0.36, 0.64
+
+    def __init__(self, block):
+        self.masses = [
+            (low, high) for low, high, material in block.boxes if material.brick
+        ]
+
+    def mask(self, points):
+        x, y, z = points.T
+        shadowed = np.zeros(len(points), dtype=bool)
+        for low, high in self.masses:
+            max_distance = (high[2] - z) / self.sun_z
+            # Broad projected bounds avoid slab work for unrelated street samples.
+            nearby = (
+                (~shadowed)
+                & (x >= low[0] - max_distance * self.sun_x)
+                & (x <= high[0])
+                & (y >= low[1])
+                & (y <= high[1] - max_distance * self.sun_y)
+            )
+            if not nearby.any():
+                continue
+            px, py = x[nearby], y[nearby]
+            enter = np.maximum(
+                np.maximum((low[0] - px) / self.sun_x, (high[1] - py) / self.sun_y),
+                0,
+            )
+            leave = np.minimum(
+                np.minimum((high[0] - px) / self.sun_x, (low[1] - py) / self.sun_y),
+                max_distance[nearby],
+            )
+            shadowed[nearby] = enter <= leave
+        return shadowed
+
+
+def render(
+    seed, narrow, output, heading, *, glazing=False, road_repairs=False, roof_shadows=False
+):
     half, block = build(seed, narrow)
     camera = Camera(half, heading)
+    shadows = RoofShadows(block) if roof_shadows else None
     repairs = RoadRepairs(seed, half) if road_repairs else None
     reflections = FacadeReflections(block, half + 2.35) if glazing else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
@@ -336,7 +379,12 @@ def render(seed, narrow, output, heading, *, glazing=False, road_repairs=False):
                 if reflections is not None and axis == 0 and mat.name == "Window glass":
                     frame[rect][visible] = reflections.color(points, camera.eye, sign)
                 else:
-                    shaded = shade(mat, points, axis, sign, half)
+                    if shadows is not None and axis == 2 and sign == 1 and plane <= 0.155:
+                        shaded = shade(
+                            mat, points, axis, sign, half, shadowed=shadows.mask(points)
+                        )
+                    else:
+                        shaded = shade(mat, points, axis, sign, half)
                     if (
                         repairs is not None
                         and mat.name == "Weathered asphalt"
@@ -372,6 +420,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Show asphalt seams and utility covers",
     )
+    parser.add_argument(
+        "--roof-shadows",
+        action="store_true",
+        help="Cast roofline shadows onto the pavement",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -382,4 +435,5 @@ if __name__ == "__main__":
         args.heading,
         glazing=args.glazing,
         road_repairs=args.road_repairs,
+        roof_shadows=args.roof_shadows,
     )
