@@ -591,7 +591,7 @@ class RoofShadows:
 
     sun_x, sun_y, sun_z = 0.68, -0.36, 0.64
 
-    def __init__(self, block, trees=None):
+    def __init__(self, block, trees=None, extra_masses=()):
         self.trees = trees
         self.masses = [
             (low, high)
@@ -603,6 +603,7 @@ class RoofShadows:
             for low, high, mat in block.boxes
             if mat.name in ("Utility timber", "Garden retaining wall")
         )
+        self.masses.extend(extra_masses)
 
     def mask(self, points):
         x, y, z = points.T
@@ -852,6 +853,7 @@ def render(
     recessed_windows=False,
     leaf_off_trees=False,
     front_gardens=False,
+    parked_cars=False,
 ):
     half, block = build(
         seed,
@@ -862,8 +864,18 @@ def render(
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
     trees = StreetTrees(seed, half, block, utilities) if leaf_off_trees else None
+    cars = None
+    if parked_cars:
+        # The baseline corpus build only needs this module's default renderer.
+        from parked_cars import ParkedCars
+
+        cars = ParkedCars(seed, half)
     camera = Camera(half, heading)
-    shadows = RoofShadows(block, trees) if roof_shadows else None
+    shadows = (
+        RoofShadows(block, trees, cars.shadow_masses if cars else ())
+        if roof_shadows
+        else None
+    )
     repairs = RoadRepairs(seed, half) if road_repairs else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     reflections = FacadeReflections(block, half + 2.35) if glazing else None
@@ -916,8 +928,17 @@ def render(
                         and sign == 1
                     ):
                         shaded = repairs.color(shaded, points)
+                    if (
+                        cars is not None
+                        and mat.name == "Weathered asphalt"
+                        and axis == 2
+                        and sign == 1
+                    ):
+                        shaded = cars.shade_road(shaded, points)
                     frame[rect][visible] = shaded
                 depth[rect][visible] = t[visible]
+    if cars is not None:
+        cars.draw(camera, frame, depth)
     if utilities is not None:
         utilities.draw(camera, frame, depth)
     if trees is not None:
@@ -983,6 +1004,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Set back groups of rowhouses behind shallow front gardens",
     )
+    parser.add_argument(
+        "--parked-cars",
+        action="store_true",
+        help="Place seeded compact cars along one curb",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1000,4 +1026,5 @@ if __name__ == "__main__":
         recessed_windows=args.recessed_windows,
         leaf_off_trees=args.leaf_off_trees,
         front_gardens=args.front_gardens,
+        parked_cars=args.parked_cars,
     )

@@ -104,3 +104,12 @@ With `--glazing` enabled, reflections follow the opposite frontage's depth. At o
 python render_street.py --seed 204 --heading 48 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --output gardens.png
 python render_street.py --seed 209 --narrow --heading 52 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --output narrow-gardens.png
 ```
+
+## Park cars along the curb
+
+Pass `--parked-cars` to place seeded compact cars along one curb. Their wheels contact the road and a soft shadow grounds the body in shaded areas. The [matched views](examples/parked-cars.jpg) show the cars on the right.
+
+```sh
+python render_street.py --seed 229 --heading 30 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --output cars.png
+python render_street.py --seed 235 --narrow --heading 32 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --output narrow-cars.png
+```
