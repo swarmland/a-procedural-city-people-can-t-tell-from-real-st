@@ -326,6 +326,45 @@ def recessed_sash(detail, wood, pane, y, z):
     detail(wood, depth, y, z + 0.77, thickness, WINDOW_SPAN - 2 * rail, 0.05)
 
 
+def add_basement_windows(block, openings):
+    """Cut shallow openings in the visible facing while retaining its façade records."""
+    sash = Material("Basement sash", (0.14, 0.125, 0.10), 13)
+    glass = Material("Basement glass", (0.040, 0.048, 0.050), 7)
+    for index, center, width in openings:
+        low, high, stone = block.boxes[index]
+        left, right = center - width / 2, center + width / 2
+        sill, lintel = 0.225, 0.475
+
+        def section(material, x_bounds, y0, y1, z0, z1):
+            x0, x1 = x_bounds
+            return np.array((x0, y0, z0)), np.array((x1, y1, z1)), material
+
+        face = low[0], high[0]
+        block.boxes[index] = section(stone, face, low[1], left, low[2], high[2])
+        block.boxes.extend(
+            (
+                section(stone, face, right, high[1], low[2], high[2]),
+                section(stone, face, left, right, low[2], sill),
+                section(stone, face, left, right, lintel, high[2]),
+            )
+        )
+        streetward = 1 if low[0] < 0 else -1
+        wall = low[0] if streetward > 0 else high[0]
+        pane_x = sorted((wall + streetward * 0.003, wall + streetward * 0.012))
+        rail_x = sorted((wall + streetward * 0.010, wall + streetward * 0.030))
+        rail = 0.031
+        block.boxes.extend(
+            (
+                section(glass, pane_x, left, right, sill, lintel),
+                section(sash, rail_x, left, right, sill, sill + rail),
+                section(sash, rail_x, left, right, lintel - rail, lintel),
+                section(sash, rail_x, left, left + rail, sill + rail, lintel - rail),
+                section(sash, rail_x, right - rail, right, sill + rail, lintel - rail),
+                section(sash, rail_x, center - 0.011, center + 0.011, sill, lintel),
+            )
+        )
+
+
 def garden_fence(detail, depth, center, span, cap_top):
     """Place open ironwork along the centerline of a stone wall cap."""
     if span < 0.32:
@@ -753,6 +792,7 @@ def build(
     varied_stoops=False,
     stoop_weathering=False,
     recessed_windows=False,
+    basement_windows=False,
     front_gardens=False,
     sidewalk_slabs=False,
     door_details=False,
@@ -777,6 +817,10 @@ def build(
     box_sites = random.Random(f"window-boxes:{seed}") if window_boxes else None
     box_planting = random.Random(f"window-box-foliage:{seed}") if window_boxes else None
     roof_rng = random.Random(f"varied-rooflines:{seed}") if varied_rooflines else None
+    basement_rng = (
+        random.Random(f"basement-windows:{seed}") if basement_windows else None
+    )
+    basement_openings = []
     block = Block()
     if stoop_railings:
         block.railings = StoopRailings()
@@ -932,6 +976,12 @@ def build(
                             shadow_only=True,
                         )
 
+            if basement_rng is not None and basement_rng.random() < 0.44:
+                bay = basement_rng.choice([bay for bay in range(3) if bay != door_bay])
+                center = start + width * (bay + 0.5) / 3
+                basement_openings.append(
+                    (len(block.boxes), center, basement_rng.uniform(0.62, 0.78))
+                )
             detail(stone, 0.035, mid, 0.14, 0.07, width, 0.42)
             for z, proj, tall in (
                 (height - 0.32, 0.10, 0.14),
@@ -1030,6 +1080,9 @@ def build(
             block.box(rng.choice(bricks), j * 5, 128, 0, 5, 7, rng.uniform(6, 10))
             if recessed_windows:
                 block.shadow_envelopes.append(block.boxes[-1])
+    # The original frontages still serve reflections, trim shadows and site placement.
+    if basement_openings:
+        add_basement_windows(block, basement_openings)
     return half, block
 
 
@@ -2740,6 +2793,7 @@ def render(
     street_lamps=False,
     masonry_weathering=False,
     recessed_windows=False,
+    basement_windows=False,
     leaf_off_trees=False,
     leaf_on_trees=False,
     tree_bark=False,
@@ -2793,6 +2847,7 @@ def render(
         varied_stoops=varied_stoops,
         stoop_weathering=stoop_weathering,
         recessed_windows=recessed_windows,
+        basement_windows=basement_windows,
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
@@ -3176,6 +3231,11 @@ if __name__ == "__main__":
         help="Set window sashes behind the brick facade plane",
     )
     parser.add_argument(
+        "--basement-windows",
+        action="store_true",
+        help="Recess small basement windows into selected rowhouse foundations",
+    )
+    parser.add_argument(
         "--leaf-off-trees",
         action="store_true",
         help="Add seeded leafless curbside trees",
@@ -3438,6 +3498,7 @@ if __name__ == "__main__":
         street_lamps=args.street_lamps,
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
+        basement_windows=args.basement_windows,
         leaf_off_trees=args.leaf_off_trees,
         leaf_on_trees=args.leaf_on_trees,
         tree_bark=args.tree_bark,

@@ -102,6 +102,15 @@ python render_street.py --seed 163 --heading 65 --glazing --roof-shadows --varie
 python render_street.py --seed 167 --narrow --heading 48 --glazing --roof-shadows --varied-stoops --masonry-weathering --recessed-windows --output narrow-recessed.png
 ```
 
+## Recess small basement windows
+
+Pass `--basement-windows` for dark sashes set into selected limestone foundations below the main windows. The [matched sidewalk crops](examples/basement-windows.jpg) show the openings on the right.
+
+```bash
+python render_street.py --seed 971 --heading -26 --camera-pitch -15 --camera-along 50.9 --camera-sidewalk left --horizontal-fov 73 --camera-height 1.35 --sun-azimuth 105 --sun-altitude 38 --detailed-street --glazing --stoop-weathering --basement-windows --output standard-basement-windows.png
+python render_street.py --seed 977 --narrow --heading -26 --camera-pitch -15 --camera-along 27.9 --camera-sidewalk right --horizontal-fov 73 --camera-height 1.35 --sun-azimuth 255 --sun-altitude 37 --detailed-street --glazing --stoop-weathering --basement-windows --output narrow-basement-windows.png
+```
+
 ## Render leaf-off street trees
 
 Pass `--leaf-off-trees` to add sparse deciduous trees in curbside planting pits. When utility poles are enabled, the trees use the opposite sidewalk. With `--roof-shadows`, their branches also cast shadows on the pavement. The [matched street views](examples/leaf-off-trees.jpg) show the treatment on the right.
