@@ -453,6 +453,15 @@ python render_street.py --seed 653 --camera-along 7.55 --heading 23 --camera-pit
 python render_street.py --seed 673 --narrow --camera-sidewalk right --camera-along 6.65 --heading 23 --camera-pitch -12 --camera-height 1.45 --horizontal-fov 65 --sun-azimuth 130 --sun-altitude 42 --detailed-street --bumper-details --car-glazing --side-mirrors --output narrow-side-mirrors.png
 ```
 
+## Detail parked-car hubcaps
+
+Pass `--wheel-hubs` for inset slots and muted center caps inside the original wheel hubs. The [matched wheel crops](examples/wheel-hubs.jpg) show the detailed caps on the right.
+
+```bash
+python render_street.py --seed 1031 --camera-sidewalk right --camera-along 6.4 --heading 26 --camera-height 1.38 --camera-pitch -15 --horizontal-fov 70 --sun-azimuth 115 --sun-altitude 39 --detailed-street --bumper-details --car-glazing --side-mirrors --wheel-hubs --output standard-wheel-hubs.png
+python render_street.py --seed 1039 --narrow --camera-sidewalk left --camera-along 6.85 --heading 26 --camera-height 1.39 --camera-pitch -15 --horizontal-fov 70 --sun-azimuth 242 --sun-altitude 40 --detailed-street --bumper-details --car-glazing --side-mirrors --wheel-hubs --output narrow-wheel-hubs.png
+```
+
 ## Weather stoop treads and risers
 
 Pass `--stoop-weathering` for pale wear along the step noses and darker marks on the risers. The [matched stoop crops](examples/stoop-weathering.jpg) show the treatment on the right.

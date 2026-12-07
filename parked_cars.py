@@ -163,8 +163,39 @@ def add_side_mirrors(mesh, width, length, paint):
         cap_ring(mesh, glass[::-1], mirror_glass)
 
 
+def add_wheel_hub(mesh, outer, side):
+    """Shape a rim, inset slots, and center cap inside the existing hub outline."""
+    center = outer.mean(axis=0)
+
+    def inset(scale, depth):
+        ring = center + (outer - center) * scale
+        ring[:, 0] -= side * depth
+        return ring
+
+    lip = inset(0.84, 0)
+    # The relief is shallow enough to stay inside the rim at a grazing view.
+    well = inset(0.66, 0.00045)
+    plate = inset(0.43, 0.00038)
+    boss = inset(0.30, 0.00014)
+    join_rings(mesh, outer, lip, (131, 136, 133))
+    join_rings(mesh, lip, well, (92, 97, 95))
+    for i in range(len(well)):
+        j = (i + 1) % len(well)
+        color = (112, 117, 115) if i % 2 == 0 else (63, 68, 67)
+        quad(mesh, well[i], well[j], plate[j], plate[i], color)
+    join_rings(mesh, plate, boss, (106, 112, 111))
+    cap_ring(mesh, boss, (126, 132, 129))
+
+
 def car_mesh(
-    width, length, paint, *, cabin=None, bumper_details=False, side_mirrors=False
+    width,
+    length,
+    paint,
+    *,
+    cabin=None,
+    bumper_details=False,
+    side_mirrors=False,
+    wheel_hubs=False,
 ):
     mesh = []
     body = [
@@ -231,7 +262,11 @@ def car_mesh(
             hub = np.column_stack(
                 (np.full(12, outside + side * 0.006), circle * 0.139 + (axle, radius))
             )
-            cap_ring(mesh, hub if side > 0 else hub[::-1], (135, 139, 136))
+            hub = hub if side > 0 else hub[::-1]
+            if wheel_hubs:
+                add_wheel_hub(mesh, hub, side)
+            else:
+                cap_ring(mesh, hub, (135, 139, 136))
 
     # Follow the bumper slope so the fixtures remain flush with the body.
     for side in (-1, 1):
@@ -278,6 +313,7 @@ class ParkedCars:
         varied=False,
         bumper_details=False,
         side_mirrors=False,
+        wheel_hubs=False,
     ):
         if sun is not None:
             self.sun = np.array(sun)
@@ -321,6 +357,7 @@ class ParkedCars:
                     cabin=cabin,
                     bumper_details=bumper_details,
                     side_mirrors=side_mirrors,
+                    wheel_hubs=wheel_hubs,
                 )
             )
             self.shadow_masses.append(
