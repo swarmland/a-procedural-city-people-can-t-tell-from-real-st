@@ -434,3 +434,12 @@ Pass `--window-boxes` for occasional bracket-mounted planters beneath ground-flo
 python render_street.py --seed 784 --camera-sidewalk right --camera-along 5.21 --heading -18 --camera-height 1.49 --camera-pitch -9 --horizontal-fov 65 --sun-azimuth 250 --sun-altitude 43 --detailed-street --garden-fences --entry-lanterns --window-boxes --output window-boxes.png
 python render_street.py --seed 781 --narrow --camera-along 4.65 --heading -36 --camera-height 1.49 --camera-pitch -9 --horizontal-fov 65 --sun-azimuth 75 --sun-altitude 42 --detailed-street --garden-fences --entry-lanterns --window-boxes --output narrow-window-boxes.png
 ```
+
+## Add a corner market
+
+Pass `--corner-storefront` to open the far intersection and give one corner building a market storefront. The [matched views](examples/corner-storefront.jpg) show the display windows, fascia and threshold on the right.
+
+```bash
+python render_street.py --seed 812 --heading 32 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --corner-storefront --output corner-market.png
+python render_street.py --seed 813 --narrow --camera-sidewalk right --heading 27 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --corner-storefront --output narrow-corner-market.png
+```
