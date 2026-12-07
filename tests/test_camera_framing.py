@@ -61,6 +61,7 @@ class CameraFramingTest(unittest.TestCase):
             ("along", -12.01),
             ("along", 116.01),
             ("along", math.inf),
+            ("sidewalk", "median"),
             ("height", 0.89),
             ("height", math.nan),
             ("pitch", -15.01),
@@ -83,4 +84,26 @@ class CameraFramingTest(unittest.TestCase):
         low, high = target - 0.3, target + 0.3
         self.assertEqual(
             first.bounds(low, high), moved.bounds(low + shift, high + shift)
+        )
+
+    def test_opposite_sidewalk_mirrors_the_world_without_reversing_the_image(self):
+        reflect = np.array((-1, 1, 1))
+        options = {"height": 1.65, "pitch": 7, "horizontal_fov": 72, "along": 54}
+        left = Camera(2.8, 37, **options)
+        right = Camera(2.8, 37, sidewalk="right", **options)
+        np.testing.assert_array_equal(right.eye, left.eye * reflect)
+        np.testing.assert_allclose(right.forward, left.forward * reflect)
+        np.testing.assert_allclose(right.rays, left.rays[:, ::-1] * reflect)
+        self.assertLess(right.forward[0], 0)
+        self.assertGreater(left.forward[0], 0)
+        location = left.eye + 8 * left.forward
+        near, far = location - 0.32, location + 0.32
+        left_rows, left_cols = left.bounds(near, far)
+        corners = (near * reflect, far * reflect)
+        right_rows, right_cols = right.bounds(
+            np.minimum(*corners), np.maximum(*corners)
+        )
+        self.assertEqual(right_rows, left_rows)
+        self.assertEqual(
+            right_cols, slice(left.width - left_cols.stop, left.width - left_cols.start)
         )

@@ -179,7 +179,9 @@ python render_street.py --seed 347 --narrow --heading 63 --road-repairs --glazin
 
 Set `--camera-height` to 0.9–2.2 metres, `--camera-pitch` to −15–15 degrees, and `--horizontal-fov` to 40–95 degrees. Positive pitch looks up. With the options omitted, the camera retains its original 1.79 m height, slight upward tilt, and 68° field of view. The [matched views](examples/camera-framing.jpg) show the custom settings on the right.
 
-Set `--camera-along` to move along the original sidewalk, from −12 to 116 metres. Zero is the original position and positive values approach the far intersection.
+Set `--camera-along` to move along the sidewalk, from −12 to 116 metres. Zero is the original position and positive values approach the far intersection.
+
+Set `--camera-sidewalk right` to stand on the opposite sidewalk. Positive headings look across the road from either side. See the [matched sidewalk views](examples/camera-sidewalk.jpg) for the same two streets from both sides.
 
 ```sh
 python render_street.py --seed 359 --heading 64 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --camera-height 1.6 --camera-pitch -5 --horizontal-fov 79 --output wide-view.png
@@ -287,4 +289,13 @@ Pass `--street-signs` to add two sidewalk posts with seeded street-name plates. 
 ```sh
 python render_street.py --seed 458 --heading 7 --camera-along 116 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --output street-signs.png
 python render_street.py --seed 468 --narrow --heading 8 --camera-along 115 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --output narrow-street-signs.png
+```
+
+## View the street from either sidewalk
+
+The sidewalk position changes the viewpoint while the seeded street and daylight retain their world coordinates.
+
+```sh
+python render_street.py --seed 517 --heading 57 --camera-along 22 --camera-sidewalk right --camera-height 1.7 --camera-pitch 4 --horizontal-fov 67 --sun-azimuth 72 --sun-altitude 43 --detailed-street --garden-shrubs --leaf-on-trees --output right-sidewalk.png
+python render_street.py --seed 529 --narrow --heading 42 --camera-along 35 --camera-sidewalk right --camera-height 1.7 --camera-pitch 4 --horizontal-fov 67 --sun-azimuth 72 --sun-altitude 43 --detailed-street --garden-shrubs --leaf-on-trees --output narrow-right-sidewalk.png
 ```
