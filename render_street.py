@@ -263,6 +263,7 @@ class Block:
         self.brick_arches = {}
         self.window_box_leaves = []
         self.storefront_label = None
+        self.storefront_display = []
         self.market_awning = None
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
@@ -682,12 +683,14 @@ def add_corner_storefront(detail, threshold):
     detail(glazing, 0, 0.41, 0.112, 0.027, 0.76, 1.57)
     detail(millwork, 0, 1.05, 0.126, 0.03, 0.79, 0.059)
     detail(brass, 0.29, 1.08, 0.146, 0.026, 0.048, 0.18)
+    panes = []
     for x in (-1.18, 1.18):
-        detail(glazing, x, 0.762, 0.110, 0.025, 1.27, 1.32)
+        panes.append(detail(glazing, x, 0.762, 0.110, 0.025, 1.27, 1.32))
         detail(millwork, x, 0.742, 0.13, 0.035, 1.33, 0.055)
         detail(millwork, x, 0.793, 0.124, 0.03, 0.040, 1.25)
     detail(fascia, 0, 2.151, 0.129, 0.041, 3.72, 0.277)
     detail(millwork, 0, 2.428, 0.151, 0.064, 3.86, 0.053)
+    return panes
 
 
 def second_block_openings(
@@ -706,9 +709,10 @@ def second_block_openings(
         center[1 - axis] += along
         sizes[axis] = depth
         block.box(mat, *center, z, *sizes, height)
+        return len(block.boxes) - 1
 
     if storefront:
-        add_corner_storefront(detail, threshold)
+        block.storefront_display = add_corner_storefront(detail, threshold)
         label = Image.new("L", (320, 46))
         draw = ImageDraw.Draw(label)
         draw.text(
@@ -1967,6 +1971,94 @@ class FacadeReflections:
         interior = WINDOW_INTERIOR if backing is None else backing
         radiance = reflectance * light + (1 - reflectance) * interior
         return np.uint8(np.clip(radiance, 0, 1) ** (1 / 2.2) * 255)
+
+
+class MarketDisplay:
+    """A display recess seen through an existing shop pane."""
+
+    def __init__(self, seed, bay, low, high):
+        rng = random.Random(f"market-display:{seed}:{bay}")
+        self.origin = low
+        self.width = high[0] - low[0]
+        self.recess_low = np.array((-0.04, 0.0, -0.05))
+        self.recess_high = np.array((self.width + 0.04, 0.86, high[2] - low[2] + 0.12))
+        self.objects = []
+        wood = (0.114, 0.077, 0.048)
+        palette = (
+            (0.126, 0.080, 0.035),
+            (0.122, 0.052, 0.039),
+            (0.141, 0.132, 0.100),
+            (0.070, 0.104, 0.086),
+            (0.059, 0.088, 0.103),
+        )
+        for z in (0.15, 0.57, 0.96):
+            self.objects.append(
+                (
+                    np.array((0.02, 0.23, z - 0.06)),
+                    np.array((self.width - 0.02, 0.67, z)),
+                    wood,
+                )
+            )
+            for slot in (0.16, 0.38, 0.61, 0.83):
+                if rng.random() < 0.18:
+                    continue
+                x = slot * self.width + rng.uniform(-0.02, 0.02)
+                y = rng.uniform(0.28, 0.48)
+                half = rng.uniform(0.064, 0.102)
+                self.objects.append(
+                    (
+                        np.array((x - half, y, z)),
+                        np.array((x + half, y + 0.12, z + rng.uniform(0.14, 0.24))),
+                        rng.choice(palette),
+                    )
+                )
+
+    def interior(self, points, rays):
+        local = points - self.origin
+        moving = np.abs(rays) > 1e-12
+        walls = np.where(rays > 0, self.recess_high, self.recess_low)
+        nearest = np.divide(
+            walls - local, rays, out=np.full_like(rays, np.inf), where=moving
+        )
+        wall = nearest.argmin(axis=1)
+        depth = nearest.min(axis=1)
+        radiance = np.array(
+            ((0.025, 0.023, 0.020), (0.037, 0.036, 0.031), (0.045, 0.039, 0.030))
+        )[wall]
+        face_light = np.array((0.78, 1.0, 1.10))
+        for low, high, color in self.objects:
+            stationary = ((low <= local) & (local <= high)) | moving
+            start = np.divide(
+                low - local, rays, out=np.full_like(rays, -np.inf), where=moving
+            )
+            end = np.divide(
+                high - local, rays, out=np.full_like(rays, np.inf), where=moving
+            )
+            near = np.minimum(start, end)
+            enter = near.max(axis=1)
+            leave = np.maximum(start, end).min(axis=1)
+            visible = (
+                stationary.all(axis=1)
+                & (enter > 0)
+                & (enter <= leave)
+                & (enter < depth)
+            )
+            depth[visible] = enter[visible]
+            radiance[visible] = face_light[near[visible].argmax(axis=1), None] * color
+        return radiance
+
+    def color(self, points, rays, in_awning_shadow):
+        interior = self.interior(points, rays)
+        unit = rays / np.linalg.norm(rays, axis=1)[:, None]
+        sky = (sky_color(unit[:, 2]) / 255) ** 2.2
+        # Lower reflected rays pick up the street rather than the open sky.
+        pavement = np.clip(-unit[:, 2] * 18, 0, 1)[:, None]
+        reflected = sky * (1 - pavement) + pavement * (0.10, 0.098, 0.091)
+        reflectance = (0.039 + 0.22 * (1 - abs(unit[:, 1])) ** 5)[:, None]
+        daylight = np.where(in_awning_shadow, 0.77, 0.94)
+        enclosed_light = interior * np.asarray(daylight)[..., None]
+        light = (1 - reflectance) * enclosed_light + reflectance * reflected
+        return np.uint8(np.clip(light ** (1 / 2.2) * 255, 0, 255))
 
 
 class RoadRepairs:
@@ -3300,6 +3392,7 @@ def render(
     window_shades=False,
     open_cross_street=False,
     corner_storefront=False,
+    market_display_glass=False,
     market_awning=False,
     garden_shrubs=False,
     garden_fences=False,
@@ -3345,7 +3438,7 @@ def render(
         or second_block_trees
         or second_block_utilities,
         garden_shrubs=garden_shrubs,
-        corner_storefront=corner_storefront,
+        corner_storefront=corner_storefront or market_display_glass,
         market_awning=market_awning,
         garden_fences=garden_fences,
         curb_ramps=curb_ramps,
@@ -3456,6 +3549,14 @@ def render(
         clouds.color(camera.rays)
         if clouds is not None
         else sky_color(camera.sky_direction_z)
+    )
+    display_windows = (
+        {
+            index: MarketDisplay(seed, bay, *block.boxes[index][:2])
+            for bay, index in enumerate(block.storefront_display)
+        }
+        if market_display_glass
+        else {}
     )
     frame = sky.astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
@@ -3576,7 +3677,12 @@ def render(
                         )[:, :2]
                         if asphalt_filtering:
                             shading = {**shading, "asphalt_footprint": ground_footprint}
-                    shaded = shade(mat, points, axis, sign, half, **shading)
+                    if axis == 1 and sign == -1 and box_index in display_windows:
+                        shaded = display_windows[box_index].color(
+                            points, rays[visible], shading.get("trim_shadowed", False)
+                        )
+                    else:
+                        shaded = shade(mat, points, axis, sign, half, **shading)
                     if signs is not None:
                         shaded = signs.color(shaded, points, mat, low, high, axis, sign)
                     if mat.name == "Storefront fascia" and axis == 1 and sign == -1:
@@ -4003,6 +4109,11 @@ if __name__ == "__main__":
         help="Open the far crossing and give one corner a small market storefront",
     )
     parser.add_argument(
+        "--market-display-glass",
+        action="store_true",
+        help="Show dim shelves and boxes behind the corner market display glass",
+    )
+    parser.add_argument(
         "--market-awning",
         action="store_true",
         help="Add a sloped striped cloth awning above the corner market",
@@ -4141,6 +4252,7 @@ if __name__ == "__main__":
         window_shades=args.window_shades,
         open_cross_street=args.open_cross_street,
         corner_storefront=args.corner_storefront,
+        market_display_glass=args.market_display_glass,
         market_awning=args.market_awning,
         garden_shrubs=args.garden_shrubs,
         garden_fences=args.garden_fences,

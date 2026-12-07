@@ -579,6 +579,16 @@ python render_street.py --seed 812 --heading 32 --camera-along 116 --camera-heig
 python render_street.py --seed 813 --narrow --camera-sidewalk right --heading 27 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --corner-storefront --output narrow-corner-market.png
 ```
 
+## See into the corner market display windows
+
+Pass `--market-display-glass` to open the crossing and show recessed shelves and packages through the corner market's two display windows. The shelves stay fixed as the pedestrian camera moves, so they shift behind the mullions. The [matched crops](examples/market-display-glass.jpg) show the flat and recessed treatments for the standard and narrow streets in the first two rows. The last row shows the same display from opposite sidewalks.
+
+```bash
+python render_street.py --seed 812 --camera-sidewalk left --camera-along 116 --heading 32.4 --camera-height 1.65 --camera-pitch -1.4 --horizontal-fov 40 --sun-azimuth 215 --sun-altitude 59 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --market-awning --market-display-glass --output standard-market-display.png
+python render_street.py --seed 813 --narrow --camera-sidewalk right --camera-along 116 --heading 26.7 --camera-height 1.65 --camera-pitch -1.4 --horizontal-fov 40 --sun-azimuth 215 --sun-altitude 59 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --market-awning --market-display-glass --output narrow-market-display.png
+python render_street.py --seed 812 --camera-sidewalk right --camera-along 116 --heading -9.6 --camera-height 1.65 --camera-pitch -1.4 --horizontal-fov 40 --sun-azimuth 215 --sun-altitude 59 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --market-awning --market-display-glass --output market-display-other-sidewalk.png
+```
+
 ## Add a cloth awning over the corner market
 
 Pass `--market-awning` to add the corner storefront and a sloped striped awning. The [matched market crops](examples/market-awning.jpg) show the awning and the fascia beneath it.
