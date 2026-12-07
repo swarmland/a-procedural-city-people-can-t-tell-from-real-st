@@ -260,6 +260,7 @@ class Block:
         self.door_numbers = None
         self.stoop_steps = set()
         self.downspouts = {}
+        self.brick_arches = {}
         self.window_box_leaves = []
         self.storefront_label = None
         self.market_awning = None
@@ -874,6 +875,7 @@ def build(
     varied_stoops=False,
     stoop_weathering=False,
     recessed_windows=False,
+    brick_window_arches=False,
     basement_windows=False,
     front_gardens=False,
     sidewalk_slabs=False,
@@ -904,6 +906,9 @@ def build(
     box_planting = random.Random(f"window-box-foliage:{seed}") if window_boxes else None
     unit_rng = random.Random(f"window-units:{seed}") if window_units else None
     roof_rng = random.Random(f"varied-rooflines:{seed}") if varied_rooflines else None
+    arch_rng = (
+        random.Random(f"brick-window-arches:{seed}") if brick_window_arches else None
+    )
     basement_rng = (
         random.Random(f"basement-windows:{seed}") if basement_windows else None
     )
@@ -1022,6 +1027,7 @@ def build(
                     plant=plant if block.shrubs is not None else None,
                     fence=garden_fences,
                 )
+            first_wall = len(block.boxes)
             block.box(
                 brick,
                 side * (wall + 3.5),
@@ -1043,6 +1049,19 @@ def build(
                     height,
                 )
                 masonry_front(detail, brick, start, width, height, floors, door_bay)
+
+            if arch_rng is not None and arch_rng.random() < 0.49:
+                for index in range(first_wall, len(block.boxes)):
+                    low, high, mat = block.boxes[index]
+                    face = low[0] if side > 0 else high[0]
+                    if (
+                        mat.brick
+                        and abs(face - side * wall) < 1e-10
+                        and low[1] < mid - 0.64 < mid + 0.64 < high[1]
+                        and low[2] < BrickArch.bottom < BrickArch.top < high[2]
+                    ):
+                        block.brick_arches[index] = BrickArch(mid, -side)
+                        break
 
             if roof_rng is not None and roof_rng.random() < 0.48:
                 stack_x = side * (wall + roof_rng.uniform(0.80, 1.55))
@@ -1317,6 +1336,77 @@ def periodic_coverage(center, span, period, duty):
     left = (center - span / 2) / period
     right = (center + span / 2) / period
     return (integral(right) - integral(left)) / (span / period)
+
+
+class BrickArch:
+    """A segmental brick course painted into the existing wall face."""
+
+    bottom = WINDOW_SILL + STOREY_HEIGHT + WINDOW_HEIGHT + 0.12
+    rise = 0.143
+    thickness = 0.079
+    top = bottom + rise + thickness
+    span = 0.57
+    radius = (span**2 + rise**2) / (2 * rise)
+    angle = math.asin(span / radius)
+
+    def __init__(self, center, normal):
+        self.center = center
+        self.normal = normal
+
+    def mask(self, points):
+        return (
+            (abs(points[:, 1] - self.center) < 0.64)
+            & (points[:, 2] >= self.bottom)
+            & (points[:, 2] < self.top + 0.055)
+        )
+
+    def color(self, shaded, points, footprint, brick, sun, trim_shadowed):
+        u = points[:, 1] - self.center
+        v = points[:, 2] - (self.bottom + self.rise - self.radius)
+        radius = np.hypot(u, v)
+        angle = np.arctan2(u, v)
+        width, height = footprint
+        radial = (abs(u) * width + abs(v) * height) / radius
+        tangent = (abs(v) * width + abs(u) * height) / radius
+        radial_low = np.maximum(radius - radial / 2, self.radius)
+        radial_high = np.minimum(radius + radial / 2, self.radius + self.thickness)
+        span = tangent / radius
+        angle_low = np.maximum(angle - span / 2, -self.angle)
+        angle_high = np.minimum(angle + span / 2, self.angle)
+        radial_coverage = np.maximum(0, radial_high - radial_low)
+        alpha = radial_coverage / radial
+        alpha *= np.maximum(0, angle_high - angle_low) / span
+
+        pitch = 2 * self.angle / 9
+        mortar = np.clip(
+            periodic_coverage(
+                (angle_low + angle_high) / 2 + self.angle + pitch * 0.03,
+                np.maximum(1e-8, angle_high - angle_low),
+                pitch,
+                0.06,
+            ),
+            0,
+            1,
+        )
+        inner_joint = np.maximum(
+            0, np.minimum(radial_high, self.radius + 0.006) - radial_low
+        )
+        outer_joint = np.maximum(
+            0,
+            radial_high - np.maximum(radial_low, self.radius + self.thickness - 0.006),
+        )
+        edge_joint = (inner_joint + outer_joint) / np.maximum(radial_coverage, 1e-8)
+        mortar = 1 - (1 - mortar) * (1 - edge_joint)
+        sector = np.floor((angle + self.angle) / pitch)
+        variation = np.clip(1 - tangent / 0.13, 0, 1)
+        strength = 0.68 + 0.10 * variation * np.sin(2.3 * sector + self.center)
+        linear = (1 - mortar[:, None]) * strength[:, None] * brick
+        linear += mortar[:, None] * np.array((0.38, 0.32, 0.26))
+        light = 0.76 + 0.53 * max(0, self.normal * sun[0])
+        if trim_shadowed is not None:
+            light = np.where(trim_shadowed, 0.76, light)[:, None]
+        rgb = (linear * light) ** (1 / 2.2) * 255
+        return np.uint8(np.rint(shaded + alpha[:, None] * (rgb - shaded)))
 
 
 def mortar_coverage(along, height, width, rise):
@@ -3028,6 +3118,7 @@ def render(
     utility_drops=False,
     masonry_weathering=False,
     recessed_windows=False,
+    brick_window_arches=False,
     basement_windows=False,
     leaf_off_trees=False,
     leaf_on_trees=False,
@@ -3087,6 +3178,7 @@ def render(
         varied_stoops=varied_stoops,
         stoop_weathering=stoop_weathering,
         recessed_windows=recessed_windows,
+        brick_window_arches=brick_window_arches,
         basement_windows=basement_windows,
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
@@ -3213,6 +3305,7 @@ def render(
             )
             continue
         curb_normal = block.curb_boxes.get(box_index) if curb_weathering else None
+        arch = block.brick_arches.get(box_index)
         rect = camera.bounds(low, high)
         if rect is None:
             continue
@@ -3338,6 +3431,23 @@ def render(
                         )
                     if weathering is not None and mat.brick and axis < 2:
                         shaded = weathering.color(shaded, points, axis)
+                    if arch is not None and axis == 0 and sign == arch.normal:
+                        arched = arch.mask(points)
+                        if arched.any():
+                            footprint = camera.brick_footprint(
+                                rays[visible][arched], t[visible][arched], axis
+                            )
+                            in_trim_shadow = shading.get("trim_shadowed")
+                            shaded[arched] = arch.color(
+                                shaded[arched],
+                                points[arched],
+                                footprint,
+                                mat.color,
+                                sun,
+                                in_trim_shadow[arched]
+                                if in_trim_shadow is not None
+                                else None,
+                            )
                     if box_index in block.stoop_steps and (
                         (axis == 2 and sign == 1)
                         or (axis == 0 and sign == (1 if low[0] < 0 else -1))
@@ -3495,6 +3605,11 @@ if __name__ == "__main__":
         "--recessed-windows",
         action="store_true",
         help="Set window sashes behind the brick facade plane",
+    )
+    parser.add_argument(
+        "--brick-window-arches",
+        action="store_true",
+        help="Shade segmental brick courses above selected upper window heads",
     )
     parser.add_argument(
         "--basement-windows",
@@ -3790,6 +3905,7 @@ if __name__ == "__main__":
         utility_drops=args.utility_drops,
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
+        brick_window_arches=args.brick_window_arches,
         basement_windows=args.basement_windows,
         leaf_off_trees=args.leaf_off_trees,
         leaf_on_trees=args.leaf_on_trees,
