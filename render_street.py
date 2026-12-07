@@ -25,11 +25,21 @@ class Material:
     brick: bool = False
 
 
+@dataclass(frozen=True)
+class FacadePlot:
+    start: float
+    end: float
+    depth: float
+    height: float
+    material: Material
+
+
 class Block:
     def __init__(self):
         self.boxes = []
         self.frontages = {}
         self.shadow_envelopes = []
+        self.setback_plots = {}
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -174,6 +184,7 @@ def build(
         start = -18
         lot = 0
         groups = garden_groups.get(side, ())
+        plots = []
         while start < 119:
             width = rng.uniform(4.25, 5.6)
             floors = rng.choice((2, 2, 2, 3))
@@ -191,6 +202,8 @@ def build(
 
             setback = next((depth for lots, depth in groups if lot in lots), 0)
             wall = walk_edge + setback
+            if groups:
+                plots.append(FacadePlot(start, start + width, wall, height, brick))
 
             def detail(mat, depth, y, z, thickness, span, tall, side=side, wall=wall):
                 block.box(mat, side * (wall - depth), y, z, thickness, span, tall)
@@ -259,6 +272,8 @@ def build(
             start += width
             lot += 1
         block.frontages[side] = block.boxes[first_house:]
+        if plots:
+            block.setback_plots[side] = plots
     # A cross street closes the distant view.
     for j in range(-5, 6):
         block.box(rng.choice(bricks), j * 5, 128, 0, 5, 7, rng.uniform(6, 10))
@@ -383,6 +398,93 @@ class MasonryWeathering:
         return (1 - z) * lower + z * upper
 
 
+def sample_elevation(elevation, reflected_y, reflected_z, density):
+    start, image = elevation
+    x = np.floor((reflected_y - start) * density).astype(int)
+    y = np.floor(reflected_z * density).astype(int)
+    sample = image[np.clip(y, 0, image.shape[0] - 1), np.clip(x, 0, image.shape[1] - 1)]
+    on_wall = (
+        (x >= 0)
+        & (x < image.shape[1])
+        & (y >= 0)
+        & (y < image.shape[0])
+        & (sample[:, 0] >= 0)
+    )
+    return sample, on_wall
+
+
+class SetbackFacades:
+    """The street-facing planes and exposed party walls of a setback row."""
+
+    def __init__(self, plots, side):
+        self.side = side
+        self.start = plots[0].start
+        self.ends = np.array([plot.end for plot in plots])
+        self.depths = np.array([plot.depth for plot in plots])
+        self.heights = np.array([plot.height for plot in plots])
+        self.planes = np.unique(self.depths)
+        self.party_walls = []
+        for left, right in pairwise(plots):
+            if left.depth == right.depth:
+                continue
+            shallow, deep = sorted((left, right), key=lambda plot: plot.depth)
+            normal = 1 if shallow is left else -1
+            light = 0.76 + 0.53 * max(0, normal * -0.36)
+            self.party_walls.append(
+                (
+                    left.end,
+                    shallow,
+                    deep.depth,
+                    normal,
+                    np.array(shallow.material.color) * light,
+                )
+            )
+
+    def sample(self, points, direction, elevation, density):
+        px, py, pz = points.T
+        dx, dy, dz = direction.T
+        toward = (dx * self.side) > 1e-12
+        distance = np.full(len(points), np.inf)
+        colors = np.zeros((len(points), 3), dtype=np.float32)
+        for plane in self.planes:
+            t = (self.side * plane - px) / np.where(toward, dx, 1.0)
+            y, z = py + t * dy, pz + t * dz
+            plot = np.searchsorted(self.ends, y, side="right").clip(
+                max=len(self.ends) - 1
+            )
+            texels, valid = sample_elevation(elevation, y, z, density)
+            hit = (
+                toward
+                & (t > 0)
+                & (t < distance)
+                & (y >= self.start)
+                & (y < self.ends[-1])
+                & (self.depths[plot] == plane)
+                & (z < self.heights[plot])
+                & valid
+            )
+            distance[hit] = t[hit]
+            colors[hit] = texels[hit]
+
+        crosses_y = abs(dy) > 1e-12
+        for y, shallow, deep, normal, color in self.party_walls:
+            t = (y - py) / np.where(crosses_y, dy, 1.0)
+            x, z = self.side * (px + t * dx), pz + t * dz
+            hit = (
+                toward
+                & (normal * dy < -1e-12)
+                & (t > 0)
+                & (t < distance)
+                & (x >= shallow.depth)
+                & (x <= deep)
+                & (z >= 0)
+                & (z < shallow.height)
+            )
+            distance[hit] = t[hit]
+            colors[hit] = color
+        return colors, np.isfinite(distance)
+
+
 class FacadeReflections:
     """Low-resolution orthographic elevations for the glass reflection pass."""
 
@@ -391,6 +493,10 @@ class FacadeReflections:
     def __init__(self, block, wall):
         self.wall = wall
         self.elevations = {}
+        self.setbacks = {
+            side: SetbackFacades(plots, side)
+            for side, plots in block.setback_plots.items()
+        }
         for side, boxes in block.frontages.items():
             start = min(low[1] for low, _, _ in boxes)
             end = max(high[1] for _, high, _ in boxes)
@@ -424,22 +530,19 @@ class FacadeReflections:
         length = np.linalg.norm(incident, axis=1)
         cos_angle = abs(incident[:, 0]) / length
         # Reflection flips X while preserving the Y/Z components on a vertical pane.
-        distance = (side * self.wall - points[:, 0]) / -incident[:, 0]
-        reflected_y = points[:, 1] + distance * incident[:, 1]
-        reflected_z = points[:, 2] + distance * incident[:, 2]
-        start, image = self.elevations[side]
-        x = np.floor((reflected_y - start) * self.density).astype(int)
-        y = np.floor(reflected_z * self.density).astype(int)
-        sample = image[
-            np.clip(y, 0, image.shape[0] - 1), np.clip(x, 0, image.shape[1] - 1)
-        ]
-        on_wall = (
-            (x >= 0)
-            & (x < image.shape[1])
-            & (y >= 0)
-            & (y < image.shape[0])
-            & (sample[:, 0] >= 0)
-        )
+        elevation = self.elevations[side]
+        if side in self.setbacks:
+            reflection = incident * (-1, 1, 1)
+            sample, on_wall = self.setbacks[side].sample(
+                points, reflection, elevation, self.density
+            )
+        else:
+            distance = (side * self.wall - points[:, 0]) / -incident[:, 0]
+            reflected_y = points[:, 1] + distance * incident[:, 1]
+            reflected_z = points[:, 2] + distance * incident[:, 2]
+            sample, on_wall = sample_elevation(
+                elevation, reflected_y, reflected_z, self.density
+            )
         sky = (sky_color(incident[:, 2] / length) / 255) ** 2.2
         light = np.where(on_wall[:, None], sample, sky)
         light[(~on_wall) & (incident[:, 2] < 0)] = (0.12, 0.115, 0.105)
