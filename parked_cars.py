@@ -126,7 +126,46 @@ def add_bumper_details(mesh, width, length):
         panel(1, x, x + 0.016, 0.587, 0.587 + height, 0.005, (52, 55, 58))
 
 
-def car_mesh(width, length, paint, *, cabin=None, bumper_details=False):
+def add_side_mirrors(mesh, width, length, paint):
+    casing = tuple(round(0.73 * channel + 11) for channel in paint)
+    stem_color = (44, 46, 47)
+    mirror_glass = (115, 128, 131)
+    y = -0.21 * length
+
+    def profile(center_x, distance, scale):
+        shape = scale * ring(0.164, 0.122, 0, 0.019)
+        return np.column_stack(
+            (
+                center_x + shape[:, 0],
+                np.full(len(shape), y + distance),
+                0.884 + shape[:, 1],
+            )
+        )
+
+    for side in (-1, 1):
+        mount = 0.426 * width
+        end = 0.50 * width + 0.031
+        stem_width = end - mount
+        stem_center = np.array((side * (mount + end) / 2, y, 0))
+        stem_bottom, stem_top = (
+            stem_center + ring(stem_width, 0.058, z, 0.008) for z in (0.815, 0.853)
+        )
+        join_rings(mesh, stem_bottom, stem_top, stem_color)
+        cap_ring(mesh, stem_bottom[::-1], stem_color)
+        cap_ring(mesh, stem_top, stem_color)
+
+        center_x = side * (width / 2 + 0.023)
+        front, back = profile(center_x, -0.073, 0.82), profile(center_x, 0.083, 1)
+        join_rings(mesh, front[::-1], back[::-1], casing)
+        cap_ring(mesh, front, casing)
+        glass = profile(center_x, 0.086, 0.81)
+        join_rings(mesh, back[::-1], glass[::-1], stem_color)
+        cap_ring(mesh, glass[::-1], mirror_glass)
+
+
+def car_mesh(
+    width, length, paint, *, cabin=None, bumper_details=False, side_mirrors=False
+):
     mesh = []
     body = [
         ring(width * w, length * l, z, b)
@@ -208,6 +247,8 @@ def car_mesh(width, length, paint, *, cabin=None, bumper_details=False):
             quad(mesh, *(face if side < 0 else face[::-1]), color)
     if bumper_details:
         add_bumper_details(mesh, width, length)
+    if side_mirrors:
+        add_side_mirrors(mesh, width, length, paint)
     return mesh
 
 
@@ -228,7 +269,16 @@ class ParkedCars:
     curb_gap = 0.16
     sun = np.array((0.68, -0.36, 0.64))
 
-    def __init__(self, seed, half, sun=None, *, varied=False, bumper_details=False):
+    def __init__(
+        self,
+        seed,
+        half,
+        sun=None,
+        *,
+        varied=False,
+        bumper_details=False,
+        side_mirrors=False,
+    ):
         if sun is not None:
             self.sun = np.array(sun)
         rng = random.Random(f"parked-cars:{seed}")
@@ -265,7 +315,12 @@ class ParkedCars:
             self.triangles.extend(
                 (center + triangle * rotation, color)
                 for triangle, color in car_mesh(
-                    width, length, paint, cabin=cabin, bumper_details=bumper_details
+                    width,
+                    length,
+                    paint,
+                    cabin=cabin,
+                    bumper_details=bumper_details,
+                    side_mirrors=side_mirrors,
                 )
             )
             self.shadow_masses.append(

@@ -408,6 +408,15 @@ python render_street.py --seed 653 --camera-along 5.73 --heading 22 --camera-hei
 python render_street.py --seed 673 --narrow --camera-sidewalk right --camera-along 3 --heading 22 --camera-height 1.49 --camera-pitch -8 --horizontal-fov 62 --sun-azimuth 205 --sun-altitude 38 --detailed-street --bumper-details --car-glazing --output narrow-car-glazing.png
 ```
 
+## Fit side mirrors to the parked cars
+
+Pass `--side-mirrors` for small body-mounted mirror housings and rearward glass. The [matched crops](examples/side-mirrors.jpg) show the housing and the glass from opposite approaches.
+
+```bash
+python render_street.py --seed 653 --camera-along 7.55 --heading 23 --camera-pitch -12 --camera-height 1.45 --horizontal-fov 65 --sun-azimuth 210 --sun-altitude 42 --detailed-street --bumper-details --car-glazing --side-mirrors --output side-mirrors.png
+python render_street.py --seed 673 --narrow --camera-sidewalk right --camera-along 6.65 --heading 23 --camera-pitch -12 --camera-height 1.45 --horizontal-fov 65 --sun-azimuth 130 --sun-altitude 42 --detailed-street --bumper-details --car-glazing --side-mirrors --output narrow-side-mirrors.png
+```
+
 ## Weather stoop treads and risers
 
 Pass `--stoop-weathering` for pale wear along the step noses and darker marks on the risers. The [matched stoop crops](examples/stoop-weathering.jpg) show the treatment on the right.
