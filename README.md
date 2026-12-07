@@ -363,6 +363,15 @@ python render_street.py --seed 177 --heading 36 --camera-along 2 --camera-height
 python render_street.py --seed 179 --narrow --heading 28 --camera-along 2 --camera-height 1.7 --camera-pitch 9 --horizontal-fov 60 --sun-azimuth 246 --sun-altitude 42 --detailed-street --leaf-on-trees --street-lamps --soft-roof-shadows --clustered-foliage --output narrow-clustered-foliage.png
 ```
 
+## Texture the larger street-tree trunks
+
+Pass `--tree-bark` for subtle longitudinal ridges on larger trunks. The [matched trunk crops](examples/tree-bark.jpg) show the texture on the right.
+
+```bash
+python render_street.py --seed 769 --camera-sidewalk right --camera-along 14.4 --heading 10 --camera-height 1.42 --camera-pitch -6 --horizontal-fov 62 --sun-azimuth 245 --sun-altitude 43 --detailed-street --clustered-foliage --gutter-leaves --tree-bark --output tree-bark.png
+python render_street.py --seed 775 --narrow --camera-along 12.4 --heading 10 --camera-height 1.42 --camera-pitch -6 --horizontal-fov 62 --sun-azimuth 80 --sun-altitude 42 --detailed-street --clustered-foliage --gutter-leaves --tree-bark --output narrow-tree-bark.png
+```
+
 ## Add damp patches to the road
 
 Pass `--damp-asphalt` for irregular patches of darker aggregate with a slight sheen at low viewing angles. The [matched road crops](examples/damp-asphalt.jpg) show the damp version on the right.
