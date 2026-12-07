@@ -417,6 +417,15 @@ python render_street.py --seed 593 --heading 8 --camera-along 116 --camera-heigh
 python render_street.py --seed 599 --narrow --heading 8 --camera-sidewalk right --camera-along 116 --camera-height 1.7 --camera-pitch 1 --horizontal-fov 48 --sun-azimuth 68 --sun-altitude 44 --detailed-street --marked-crosswalks --street-signs --curb-ramps --curb-drains --soft-roof-shadows --second-block-trees --output narrow-second-block-trees.png
 ```
 
+## Continue the overhead line onto the next block
+
+Pass `--second-block-utilities` to open the far intersection and continue the two overhead wires onto three poles on the same sidewalk. The first span clears the crossing, and the higher poles on the next block keep the wires above the tree crowns. Street lamps and service drops stay on the original poles. The [matched renders](examples/second-block-utilities.jpg) show the original line on the left and the extension on the right, with the standard street above the narrow street.
+
+```bash
+python render_street.py --seed 593 --camera-sidewalk right --sun-azimuth 220 --sun-altitude 47 --camera-along 89 --heading 12 --camera-height 1.65 --camera-pitch 5 --horizontal-fov 46 --detailed-street --glazing --second-block-trees --clustered-foliage --street-lamps --utility-drops --curb-ramps --stop-signs --market-awning --second-block-utilities --output standard-second-block-utilities.png
+python render_street.py --seed 599 --narrow --camera-sidewalk left --sun-azimuth 68 --sun-altitude 44 --camera-along 89 --heading 12 --camera-height 1.65 --camera-pitch 5 --horizontal-fov 46 --detailed-street --glazing --second-block-trees --clustered-foliage --street-lamps --utility-drops --curb-ramps --stop-signs --market-awning --second-block-utilities --output narrow-second-block-utilities.png
+```
+
 ## Add daylight streetlights
 
 Pass `--street-lamps` to add the utility line with unlit fixtures on alternating poles. The [matched views](examples/street-lamps.jpg) show the pole brackets, arms and housings on the right.

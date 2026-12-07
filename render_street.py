@@ -2833,41 +2833,64 @@ class StreetUtilities:
     cable_radius = 0.016
     drop_radius = 0.011
     lamp_arm_radius = 0.036
+    timber = Material("Utility timber", (0.16, 0.107, 0.063), 15)
+    crossarm = Material("Weathered crossarm", (0.10, 0.075, 0.054), 13)
 
     def __init__(self, seed, half, block, *, lamps=False, drops=False):
         rng = random.Random(f"street-utilities:{seed}")
         side = rng.choice((-1, 1))
         self.side = side
         pole_x = side * (half + 0.28)
-        timber = Material("Utility timber", (0.16, 0.107, 0.063), 15)
-        arms = Material("Weathered crossarm", (0.10, 0.075, 0.054), 13)
         self.poles = []
         for candidates in curbside_sites(block, side, (-8, 14, 34, 56, 80, 104), 0.18):
             if not candidates:
                 continue
             y = rng.choice(candidates)
             top = rng.uniform(6.7, 7.5)
-            self.poles.append((pole_x, y, top))
-            block.box(
-                timber, pole_x, y, 0.14, self.pole_width, self.pole_width, top - 0.14
-            )
-            block.box(arms, pole_x, y, top - 0.10, 0.68, 0.14, 0.10)
+            pole = (pole_x, y, top)
+            self.poles.append(pole)
+            self.add_pole(block, pole)
 
-        self.cables = []
+        self.cables = self.cable_spans(self.poles)
+        self.extension_poles = []
+        self.extension_cables = []
+        self.lamp_arms = []
+        if lamps:
+            self.add_lamps(block)
+        self.drops = self.service_drops(block) if drops else []
+
+    def add_pole(self, block, pole):
+        x, y, top = pole
+        block.box(self.timber, x, y, 0.14, self.pole_width, self.pole_width, top - 0.14)
+        block.box(self.crossarm, x, y, top - 0.10, 0.68, 0.14, 0.10)
+
+    @staticmethod
+    def cable_spans(poles):
+        cables = []
         along = np.linspace(0, 1, 17)
-        for first, last in pairwise(self.poles):
+        for first, last in pairwise(poles):
             start, end = np.array(first), np.array(last)
             center = start + along[:, None] * (end - start)
             center[:, 2] -= (
                 4 * along * (1 - along) * min(0.8, (end[1] - start[1]) * 0.03)
             )
             for offset in (-0.24, 0.24):
-                self.cables.append(center + np.array((offset, 0, 0)))
+                cables.append(center + np.array((offset, 0, 0)))
+        return cables
 
-        self.lamp_arms = []
-        if lamps:
-            self.add_lamps(block)
-        self.drops = self.service_drops(block) if drops else []
+    def extend_across_intersection(self, seed, block):
+        if not self.poles:
+            return
+        rng = random.Random(f"second-block-utilities:{seed}")
+        last = self.poles[-1]
+        # The crossing span ends before the nearest possible crown. Farther
+        # spans stay above the 7.75 m canopy even at the full 0.8 m sag.
+        self.extension_poles = [
+            (last[0], y, rng.uniform(8.65, 8.85)) for y in (142, 163, 183)
+        ]
+        for pole in self.extension_poles:
+            self.add_pole(block, pole)
+        self.extension_cables = self.cable_spans([last, *self.extension_poles])
 
     def service_drops(self, block):
         brickwork = [box for box in block.frontages[self.side] if box[2].brick]
@@ -2948,7 +2971,7 @@ class StreetUtilities:
 
     def draw(self, camera, frame, depth, sun=SUN):
         for lines, radius, color in (
-            (self.cables, self.cable_radius, (54, 49, 44)),
+            (self.cables + self.extension_cables, self.cable_radius, (54, 49, 44)),
             (self.drops, self.drop_radius, (63, 57, 51)),
         ):
             for cable in lines:
@@ -3234,6 +3257,7 @@ def render(
     stoop_weathering=False,
     curb_weathering=False,
     street_utilities=False,
+    second_block_utilities=False,
     street_lamps=False,
     utility_drops=False,
     masonry_weathering=False,
@@ -3318,7 +3342,8 @@ def render(
         or street_signs
         or stop_signs
         or curb_drains
-        or second_block_trees,
+        or second_block_trees
+        or second_block_utilities,
         garden_shrubs=garden_shrubs,
         corner_storefront=corner_storefront,
         market_awning=market_awning,
@@ -3337,7 +3362,7 @@ def render(
     )
     utilities = (
         StreetUtilities(seed, half, block, lamps=street_lamps, drops=utility_drops)
-        if street_utilities or street_lamps
+        if street_utilities or street_lamps or second_block_utilities
         else None
     )
     signs = StreetSigns(seed, half, block) if street_signs else None
@@ -3383,6 +3408,8 @@ def render(
             wheel_hubs=wheel_hubs,
         )
     stops = StopSigns(half, block) if stop_signs else None
+    if second_block_utilities:
+        utilities.extend_across_intersection(seed, block)
     hydrants = None
     extra_masses = cars.shadow_masses if cars else ()
     if curb_hydrants:
@@ -3737,6 +3764,11 @@ if __name__ == "__main__":
         help="Place seeded curbside poles and overhead cables",
     )
     parser.add_argument(
+        "--second-block-utilities",
+        action="store_true",
+        help="Open the far intersection and continue the utility line along the next block",
+    )
+    parser.add_argument(
         "--street-lamps",
         action="store_true",
         help="Add unlit streetlights to alternate utility poles",
@@ -4066,6 +4098,7 @@ if __name__ == "__main__":
         stoop_weathering=args.stoop_weathering,
         curb_weathering=args.curb_weathering,
         street_utilities=args.street_utilities,
+        second_block_utilities=args.second_block_utilities,
         street_lamps=args.street_lamps,
         utility_drops=args.utility_drops,
         masonry_weathering=args.masonry_weathering,
