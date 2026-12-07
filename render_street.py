@@ -849,7 +849,7 @@ def shade(
     if trim_shadowed is not None:
         light = np.where(trim_shadowed, 0.76, light)[:, None]
     if shadowed is not None:
-        brightness *= np.where(shadowed, 0.69, 1.0)
+        brightness *= 1 - (1 - 0.69) * np.asarray(shadowed)
     elif sun is None and axis == 2 and sign > 0:
         edge = half + 2.35 - 4.7 + 0.23 * np.sin(y * 0.53)
         brightness *= 0.74 + 0.26 * np.clip((edge - x + 0.2) / 0.4, 0, 1)
@@ -1310,9 +1310,10 @@ class RoofShadows:
 
     sun_x, sun_y, sun_z = SUN
 
-    def __init__(self, block, trees=None, extra_masses=(), sun=SUN):
+    def __init__(self, block, trees=None, extra_masses=(), sun=SUN, *, soft=False):
         self.trees = trees
         self.sun = sun
+        self.samples = self.sun_samples(sun) if soft else ()
         self.masses = [
             (low, high)
             for low, high, mat in (block.shadow_envelopes or block.boxes)
@@ -1334,9 +1335,27 @@ class RoofShadows:
             low, high = high, low
         return (low - positions) / direction, (high - positions) / direction
 
-    def mask(self, points):
+    @staticmethod
+    def sun_samples(sun):
+        center = np.asarray(sun) / np.linalg.norm(sun)
+        across = np.cross(center, (0, 1, 0))
+        across /= np.linalg.norm(across)
+        up = np.cross(center, across)
+        radius = min(math.tan(math.radians(1.1)), center[2] / 2)
+        directions = np.array(
+            (
+                center,
+                center + radius * across,
+                center - radius * across,
+                center + radius * up,
+                center - radius * up,
+            )
+        )
+        return directions / np.linalg.norm(directions, axis=1, keepdims=True)
+
+    def blocked(self, points, sun):
         x, y, z = points.T
-        sx, sy, sz = self.sun
+        sx, sy, sz = sun
         x_low, x_high = max(0, sx), min(0, sx)
         y_low, y_high = max(0, sy), min(0, sy)
         shadowed = np.zeros(len(points), dtype=bool)
@@ -1359,9 +1378,24 @@ class RoofShadows:
             enter = np.maximum(np.maximum(enter_x, enter_y), 0)
             leave = np.minimum(np.minimum(leave_x, leave_y), max_distance[nearby])
             shadowed[nearby] = enter <= leave
+        return shadowed
+
+    def mask(self, points):
+        shadowed = self.blocked(points, self.sun)
         if self.trees is not None:
             shadowed |= self.trees.shadow_mask(points)
         return shadowed
+
+    def pavement_shade(self, points):
+        if not len(self.samples):
+            return self.mask(points)
+        occluded = np.zeros(len(points), dtype=np.float64)
+        for direction in self.samples:
+            occluded += self.blocked(points, direction)
+        occluded /= len(self.samples)
+        if self.trees is not None:
+            occluded[self.trees.shadow_mask(points)] = 1
+        return occluded
 
 
 class TrimShadows:
@@ -1700,6 +1734,7 @@ def render(
     glazing=False,
     road_repairs=False,
     roof_shadows=False,
+    soft_roof_shadows=False,
     varied_stoops=False,
     street_utilities=False,
     masonry_weathering=False,
@@ -1768,8 +1803,14 @@ def render(
 
         cars = ParkedCars(seed, half, sun, varied=varied_cars)
     shadows = (
-        RoofShadows(block, trees, cars.shadow_masses if cars else (), sun)
-        if roof_shadows or custom_sun is not None or leaf_on_trees
+        RoofShadows(
+            block,
+            trees,
+            cars.shadow_masses if cars else (),
+            sun,
+            soft=soft_roof_shadows,
+        )
+        if roof_shadows or soft_roof_shadows or custom_sun is not None or leaf_on_trees
         else None
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
@@ -1833,7 +1874,10 @@ def render(
                         and sign == 1
                         and plane <= 0.155
                     ):
-                        shading = {**lighting, "shadowed": shadows.mask(points)}
+                        shading = {
+                            **lighting,
+                            "shadowed": shadows.pavement_shade(points),
+                        }
                     elif (
                         trim_shadows is not None
                         and axis == 0
@@ -2079,6 +2123,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Add paired street names at the far crossing",
     )
+    parser.add_argument(
+        "--soft-roof-shadows",
+        action="store_true",
+        help="Soften geometric shadow edges on the pavement",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -2103,6 +2152,7 @@ if __name__ == "__main__":
         glazing=args.glazing,
         road_repairs=args.road_repairs,
         roof_shadows=args.roof_shadows,
+        soft_roof_shadows=args.soft_roof_shadows,
         varied_stoops=args.varied_stoops,
         street_utilities=args.street_utilities,
         masonry_weathering=args.masonry_weathering,

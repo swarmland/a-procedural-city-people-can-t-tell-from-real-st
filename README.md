@@ -299,3 +299,12 @@ The sidewalk position changes the viewpoint while the seeded street and daylight
 python render_street.py --seed 517 --heading 57 --camera-along 22 --camera-sidewalk right --camera-height 1.7 --camera-pitch 4 --horizontal-fov 67 --sun-azimuth 72 --sun-altitude 43 --detailed-street --garden-shrubs --leaf-on-trees --output right-sidewalk.png
 python render_street.py --seed 529 --narrow --heading 42 --camera-along 35 --camera-sidewalk right --camera-height 1.7 --camera-pitch 4 --horizontal-fov 67 --sun-azimuth 72 --sun-altitude 43 --detailed-street --garden-shrubs --leaf-on-trees --output narrow-right-sidewalk.png
 ```
+
+## Soften pavement shadows
+
+Pass `--soft-roof-shadows` to average the geometric pavement shadow across five nearby sun directions. The [matched pavement crops](examples/soft-roof-shadows.jpg) show the softened edges on the right.
+
+```sh
+python render_street.py --seed 533 --heading 41 --sun-azimuth 72 --sun-altitude 48 --camera-height 1.7 --camera-pitch -4 --horizontal-fov 67 --detailed-street --garden-shrubs --leaf-on-trees --soft-roof-shadows --output soft-shadows.png
+python render_street.py --seed 537 --narrow --heading 50 --sun-azimuth 72 --sun-altitude 63 --camera-height 1.7 --camera-pitch -4 --horizontal-fov 67 --detailed-street --garden-shrubs --leaf-on-trees --soft-roof-shadows --output narrow-soft-shadows.png
+```
