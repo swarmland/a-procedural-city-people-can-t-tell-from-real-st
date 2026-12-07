@@ -15,6 +15,35 @@ WINDOW_SILL = 1.01
 WINDOW_SPAN = 1.02
 WINDOW_HEIGHT = 1.60
 REVEAL_DEPTH = 0.24
+SUN = (0.68, -0.36, 0.64)
+
+
+def daylight_direction(azimuth, altitude):
+    """Return a vector pointing toward the sun for optional degree angles."""
+    if azimuth is None and altitude is None:
+        return None
+    if azimuth is None:
+        azimuth = math.degrees(math.atan2(SUN[0], SUN[1]))
+    if altitude is None:
+        altitude = math.degrees(math.atan2(SUN[2], math.hypot(*SUN[:2])))
+    if (
+        not math.isfinite(azimuth)
+        or not math.isfinite(altitude)
+        or not 1 <= altitude <= 90
+    ):
+        raise ValueError(
+            "Sun azimuth must be finite and altitude must be between 1 and 90 degrees"
+        )
+    bearing, height = math.radians(azimuth % 360), math.radians(altitude)
+    length = math.cos(height)
+    components = (
+        math.sin(bearing) * length,
+        math.cos(bearing) * length,
+        math.sin(height),
+    )
+    return tuple(
+        0.0 if abs(component) < 1e-12 else component for component in components
+    )
 
 
 @dataclass(frozen=True)
@@ -326,7 +355,7 @@ class Camera:
         return np.s_[y0:y1, x0:x1] if x1 > x0 and y1 > y0 else None
 
 
-def shade(mat, points, axis, sign, half, *, shadowed=None):
+def shade(mat, points, axis, sign, half, *, shadowed=None, sun=None):
     x, y, z = points.T
     color = np.array(mat.color)
     brightness = np.ones(len(x))
@@ -348,10 +377,10 @@ def shade(mat, points, axis, sign, half, *, shadowed=None):
         grain = 2 * np.mod(np.sin(phase) * 43758.5453, 1) - 1
         brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
     # Directional daylight and a soft shadow from the sunward row on the pavement.
-    light = 0.76 + 0.53 * max(0, sign * (0.68, -0.36, 0.64)[axis])
+    light = 0.76 + 0.53 * max(0, sign * (SUN if sun is None else sun)[axis])
     if shadowed is not None:
         brightness *= np.where(shadowed, 0.69, 1.0)
-    elif axis == 2 and sign > 0:
+    elif sun is None and axis == 2 and sign > 0:
         edge = half + 2.35 - 4.7 + 0.23 * np.sin(y * 0.53)
         brightness *= 0.74 + 0.26 * np.clip((edge - x + 0.2) / 0.4, 0, 1)
     return np.uint8(
@@ -416,7 +445,7 @@ def sample_elevation(elevation, reflected_y, reflected_z, density):
 class SetbackFacades:
     """The street-facing planes and exposed party walls of a setback row."""
 
-    def __init__(self, plots, side):
+    def __init__(self, plots, side, sun=SUN):
         self.side = side
         self.start = plots[0].start
         self.ends = np.array([plot.end for plot in plots])
@@ -429,7 +458,7 @@ class SetbackFacades:
                 continue
             shallow, deep = sorted((left, right), key=lambda plot: plot.depth)
             normal = 1 if shallow is left else -1
-            light = 0.76 + 0.53 * max(0, normal * -0.36)
+            light = 0.76 + 0.53 * max(0, normal * sun[1])
             self.party_walls.append(
                 (
                     left.end,
@@ -490,11 +519,11 @@ class FacadeReflections:
 
     density = 32  # texels per metre
 
-    def __init__(self, block, wall):
+    def __init__(self, block, wall, sun=SUN):
         self.wall = wall
         self.elevations = {}
         self.setbacks = {
-            side: SetbackFacades(plots, side)
+            side: SetbackFacades(plots, side, sun)
             for side, plots in block.setback_plots.items()
         }
         for side, boxes in block.frontages.items():
@@ -521,7 +550,7 @@ class FacadeReflections:
                     (np.array((low[1], high[1])) - start) * self.density
                 ).astype(int)
                 y0, y1 = np.rint(np.array((low[2], high[2])) * self.density).astype(int)
-                daylight = 0.76 + 0.53 * max(0, -side * 0.68)
+                daylight = 0.76 + 0.53 * max(0, -side * sun[0])
                 image[y0:y1, x0:x1] = np.array(mat.color) * daylight
             self.elevations[side] = (start, image)
 
@@ -589,10 +618,11 @@ class RoadRepairs:
 class RoofShadows:
     """Trace sun rays from visible pavement into buildings and utility poles."""
 
-    sun_x, sun_y, sun_z = 0.68, -0.36, 0.64
+    sun_x, sun_y, sun_z = SUN
 
-    def __init__(self, block, trees=None, extra_masses=()):
+    def __init__(self, block, trees=None, extra_masses=(), sun=SUN):
         self.trees = trees
+        self.sun = sun
         self.masses = [
             (low, high)
             for low, high, mat in (block.shadow_envelopes or block.boxes)
@@ -605,30 +635,38 @@ class RoofShadows:
         )
         self.masses.extend(extra_masses)
 
+    @staticmethod
+    def slab_limits(positions, low, high, direction):
+        if direction == 0:
+            return -np.inf, np.inf
+        if direction < 0:
+            low, high = high, low
+        return (low - positions) / direction, (high - positions) / direction
+
     def mask(self, points):
         x, y, z = points.T
+        sx, sy, sz = self.sun
+        x_low, x_high = max(0, sx), min(0, sx)
+        y_low, y_high = max(0, sy), min(0, sy)
         shadowed = np.zeros(len(points), dtype=bool)
         for low, high in self.masses:
-            max_distance = (high[2] - z) / self.sun_z
+            max_distance = (high[2] - z) / sz
             # Broad projected bounds avoid slab work for unrelated street samples.
             nearby = (
                 (~shadowed)
-                & (x >= low[0] - max_distance * self.sun_x)
-                & (x <= high[0])
-                & (y >= low[1])
-                & (y <= high[1] - max_distance * self.sun_y)
+                & (max_distance >= 0)
+                & (x >= low[0] - max_distance * x_low)
+                & (x <= high[0] - max_distance * x_high)
+                & (y >= low[1] - max_distance * y_low)
+                & (y <= high[1] - max_distance * y_high)
             )
             if not nearby.any():
                 continue
             px, py = x[nearby], y[nearby]
-            enter = np.maximum(
-                np.maximum((low[0] - px) / self.sun_x, (high[1] - py) / self.sun_y),
-                0,
-            )
-            leave = np.minimum(
-                np.minimum((high[0] - px) / self.sun_x, (low[1] - py) / self.sun_y),
-                max_distance[nearby],
-            )
+            enter_x, leave_x = self.slab_limits(px, low[0], high[0], sx)
+            enter_y, leave_y = self.slab_limits(py, low[1], high[1], sy)
+            enter = np.maximum(np.maximum(enter_x, enter_y), 0)
+            leave = np.minimum(np.minimum(leave_x, leave_y), max_distance[nearby])
             shadowed[nearby] = enter <= leave
         if self.trees is not None:
             shadowed |= self.trees.shadow_mask(points)
@@ -729,8 +767,9 @@ class StreetTrees:
     soil_top = 0.141
     sun = np.array((RoofShadows.sun_x, RoofShadows.sun_y, RoofShadows.sun_z))
 
-    def __init__(self, seed, half, block, utilities):
+    def __init__(self, seed, half, block, utilities, sun=SUN):
         rng = random.Random(f"street-trees:{seed}")
+        self.sun = np.array(sun)
         self.side = -utilities.side if utilities is not None else rng.choice((-1, 1))
         self.branch_limit = half + 2.12
         soil = Material("Tree pit soil", (0.12, 0.083, 0.055), 19)
@@ -854,7 +893,12 @@ def render(
     leaf_off_trees=False,
     front_gardens=False,
     parked_cars=False,
+    sun_azimuth=None,
+    sun_altitude=None,
 ):
+    custom_sun = daylight_direction(sun_azimuth, sun_altitude)
+    sun = SUN if custom_sun is None else custom_sun
+    lighting = {"sun": sun} if custom_sun is not None else {}
     half, block = build(
         seed,
         narrow,
@@ -863,22 +907,22 @@ def render(
         front_gardens=front_gardens,
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
-    trees = StreetTrees(seed, half, block, utilities) if leaf_off_trees else None
+    trees = StreetTrees(seed, half, block, utilities, sun) if leaf_off_trees else None
     cars = None
     if parked_cars:
         # The baseline corpus build only needs this module's default renderer.
         from parked_cars import ParkedCars
 
-        cars = ParkedCars(seed, half)
+        cars = ParkedCars(seed, half, sun)
     camera = Camera(half, heading)
     shadows = (
-        RoofShadows(block, trees, cars.shadow_masses if cars else ())
-        if roof_shadows
+        RoofShadows(block, trees, cars.shadow_masses if cars else (), sun)
+        if roof_shadows or custom_sun is not None
         else None
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
-    reflections = FacadeReflections(block, half + 2.35) if glazing else None
+    reflections = FacadeReflections(block, half + 2.35, sun) if glazing else None
     frame = sky_color(camera.rays[:, :, 2]).astype(np.uint8)
     depth = np.full(frame.shape[:2], np.inf)
     # Project each box to bound the ray/plane tests. Depth resolves all occlusions.
@@ -915,10 +959,16 @@ def render(
                         and plane <= 0.155
                     ):
                         shaded = shade(
-                            mat, points, axis, sign, half, shadowed=shadows.mask(points)
+                            mat,
+                            points,
+                            axis,
+                            sign,
+                            half,
+                            shadowed=shadows.mask(points),
+                            **lighting,
                         )
                     else:
-                        shaded = shade(mat, points, axis, sign, half)
+                        shaded = shade(mat, points, axis, sign, half, **lighting)
                     if weathering is not None and mat.brick and axis < 2:
                         shaded = weathering.color(shaded, points, axis)
                     if (
@@ -1009,9 +1059,23 @@ if __name__ == "__main__":
         action="store_true",
         help="Place seeded compact cars along one curb",
     )
+    parser.add_argument(
+        "--sun-azimuth",
+        type=float,
+        help="Sun bearing in degrees from the street axis toward positive X",
+    )
+    parser.add_argument(
+        "--sun-altitude",
+        type=float,
+        help="Sun elevation in degrees above the horizon (1–90)",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
+    try:
+        daylight_direction(args.sun_azimuth, args.sun_altitude)
+    except ValueError as error:
+        parser.error(str(error))
     render(
         args.seed,
         args.narrow,
@@ -1027,4 +1091,6 @@ if __name__ == "__main__":
         leaf_off_trees=args.leaf_off_trees,
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
+        sun_azimuth=args.sun_azimuth,
+        sun_altitude=args.sun_altitude,
     )

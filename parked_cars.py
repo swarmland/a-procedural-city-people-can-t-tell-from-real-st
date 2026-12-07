@@ -150,7 +150,9 @@ class ParkedCars:
     curb_gap = 0.16
     sun = np.array((0.68, -0.36, 0.64))
 
-    def __init__(self, seed, half):
+    def __init__(self, seed, half, sun=None):
+        if sun is not None:
+            self.sun = np.array(sun)
         rng = random.Random(f"parked-cars:{seed}")
         lane = rng.choice((-1, 1))
         self.sites = []

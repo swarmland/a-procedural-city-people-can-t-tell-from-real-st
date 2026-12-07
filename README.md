@@ -113,3 +113,11 @@ Pass `--parked-cars` to place seeded compact cars along one curb. Their wheels c
 python render_street.py --seed 229 --heading 30 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --output cars.png
 python render_street.py --seed 235 --narrow --heading 32 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --output narrow-cars.png
 ```
+
+## Set the sun direction
+
+Use `--sun-azimuth` to set the bearing in degrees, from positive Y along the street toward positive X. Use `--sun-altitude` for the angle above the horizon, from 1° through 90°. Either option enables projected pavement shadows. The [matched views](examples/sun-directions.jpg) use bearings of 68° and 248° with 40° altitude.
+
+```sh
+python render_street.py --seed 251 --heading 35 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 40 --output daylight.png
+```
