@@ -270,3 +270,12 @@ The [paired views](examples/camera-along.jpg) show each scene from the original 
 python render_street.py --seed 458 --heading 14 --camera-along 108 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --output near-crossing.png
 python render_street.py --seed 468 --narrow --heading 12 --camera-along 109 --camera-height 1.65 --camera-pitch 0 --horizontal-fov 52 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --output near-narrow-crossing.png
 ```
+
+## Add spring foliage
+
+Pass `--leaf-on-trees` to add light foliage to the existing street trees. The clusters sit on the twig tips and cast shadows onto the pavement. The [matched views](examples/spring-foliage.jpg) show the leafy trees on the right.
+
+```sh
+python render_street.py --seed 177 --heading 31 --sun-azimuth 72 --sun-altitude 37 --camera-height 1.70 --camera-pitch 7 --horizontal-fov 69 --detailed-street --garden-shrubs --leaf-on-trees --output spring-street.png
+python render_street.py --seed 179 --narrow --heading 37 --sun-azimuth 72 --sun-altitude 48 --camera-height 1.70 --camera-pitch 7 --horizontal-fov 69 --detailed-street --garden-shrubs --leaf-on-trees --output narrow-spring-street.png
+```

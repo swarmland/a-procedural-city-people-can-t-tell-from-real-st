@@ -2,7 +2,13 @@ import unittest
 
 import numpy as np
 
-from render_street import Camera, StreetTrees, StreetUtilities, build
+from render_street import (
+    Camera,
+    StreetTrees,
+    StreetUtilities,
+    build,
+    daylight_direction,
+)
 
 
 class StreetTreeTest(unittest.TestCase):
@@ -67,3 +73,49 @@ class StreetTreeTest(unittest.TestCase):
         point = (start + end) / 2
         ground = np.array([(*point, 0), (500, 500, 0)])
         np.testing.assert_array_equal(trees.shadow_mask(ground), [True, False])
+
+    def test_spring_foliage_attaches_to_existing_twigs_and_stays_clear(self):
+        for seed, narrow in ((177, False), (179, True)):
+            half, block = build(seed, narrow)
+            bare = StreetTrees(seed, half, block, None)
+            spring = StreetTrees(seed, half, block, None, leaf_on=True)
+            repeated = StreetTrees(seed, half, block, None, leaf_on=True)
+            self.assertEqual(bare.side, spring.side)
+            for old, new in zip(bare.branches, spring.branches, strict=True):
+                for old_part, new_part in zip(old, new, strict=True):
+                    np.testing.assert_array_equal(old_part, new_part)
+            tips = np.array(
+                [tip for _, tip, radius in bare.branches if radius <= 0.008]
+            )
+            self.assertGreater(len(spring.leaves), 20)
+            for first, second in zip(spring.leaves, repeated.leaves, strict=True):
+                center, radii, _ = first
+                for actual, expected in zip(first, second, strict=True):
+                    np.testing.assert_array_equal(actual, expected)
+                self.assertTrue(
+                    np.any(np.sum(((tips - center) / radii) ** 2, axis=1) < 1)
+                )
+                self.assertLess(abs(center[0]) + radii[0], half + 2.14)
+                self.assertGreater(center[2] - radii[2], 2.2)
+
+    def test_pavement_shadows_match_the_leaf_volumes(self):
+        x, y = np.meshgrid(np.linspace(-28, 28, 169), np.linspace(5, 50, 121))
+        for altitude in (26, 81):
+            sun = np.array(daylight_direction(248, altitude))
+            half, block = build(177, False)
+            bare = StreetTrees(177, half, block, None, sun)
+            spring = StreetTrees(177, half, block, None, sun, leaf_on=True)
+            for height in (0, 0.155):
+                points = np.column_stack(
+                    (x.ravel(), y.ravel(), np.full(x.size, height))
+                )
+                baseline = bare.shadow_mask(points)
+                exact = baseline.copy()
+                for center, radii, _ in spring.leaves:
+                    origin = (points - center) / radii
+                    ray = sun / radii
+                    distance = -(origin @ ray) / (ray @ ray)
+                    closest = origin + distance[:, None] * ray
+                    exact |= (distance > 0) & (np.sum(closest * closest, axis=1) <= 1)
+                self.assertGreater(np.count_nonzero(exact & ~baseline), 20)
+                np.testing.assert_array_equal(spring.shadow_mask(points), exact)
