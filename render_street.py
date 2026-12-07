@@ -1151,6 +1151,38 @@ def mortar_coverage(along, height, width, rise):
     return np.clip(1 - even * (1 - head_even) - odd * (1 - head_odd), 0, 1)
 
 
+def grain_value(phase):
+    return 2 * np.mod(np.sin(phase) * 43758.5453, 1) - 1
+
+
+def filtered_asphalt_grain(points, footprint, frequency):
+    """Integrate the fine stone grain for small footprints and fade distant grain."""
+    spans = np.maximum(footprint * frequency, 1e-6)
+    width = np.max(spans, axis=1)
+    usable = width < 3
+    grain = np.zeros(len(points))
+    if not usable.any():
+        return grain
+    sample_spans = spans[usable]
+    low = points[usable, :2] * frequency - sample_spans / 2
+    high = low + sample_spans
+    cells = np.floor(low)[..., None] + np.arange(4)
+    overlap = np.minimum(high[..., None], cells + 1) - np.maximum(low[..., None], cells)
+    weights = np.maximum(overlap, 0) / sample_spans[..., None]
+    z = np.floor(points[usable, 2] * frequency)
+    phase = (
+        cells[:, 0, :, None] * 12.9898
+        + cells[:, 1, None, :] * 78.233
+        + z[:, None, None] * 37.719
+    )
+    local = grain_value(phase)
+    fade = np.clip(3 - width[usable], 0, 1)
+    grain[usable] = np.einsum("ni,nij,nj->n", weights[:, 0], local, weights[:, 1]) * (
+        fade**2 * (3 - 2 * fade)
+    )
+    return grain
+
+
 def shade(
     mat,
     points,
@@ -1165,6 +1197,7 @@ def shade(
     brick_footprint=None,
     normal=None,
     contact_shade=None,
+    asphalt_footprint=None,
 ):
     x, y, z = points.T
     color = np.array(mat.color)
@@ -1195,13 +1228,20 @@ def shade(
     elif mat.name == "Window glass":
         brightness *= 0.72 + 0.48 * np.clip((z + 0.4 * np.sin(y * 2)) / 7, 0, 1)
     if mat.variation or mat.brick:
-        cell = np.floor(points * (mat.variation or 18))
-        phase = cell[:, 0] * 12.9898 + cell[:, 1] * 78.233 + cell[:, 2] * 37.719
-        grain = 2 * np.mod(np.sin(phase) * 43758.5453, 1) - 1
+        ripple = np.sin(y * 3.2 + x * 4.8 + z * 0.8)
+        if asphalt_footprint is None:
+            cell = np.floor(points * (mat.variation or 18))
+            phase = cell[:, 0] * 12.9898 + cell[:, 1] * 78.233 + cell[:, 2] * 37.719
+            grain = grain_value(phase)
+        else:
+            grain = filtered_asphalt_grain(points, asphalt_footprint, mat.variation)
+            ripple *= np.sinc(asphalt_footprint[:, 0] * 4.8 / math.tau) * np.sinc(
+                asphalt_footprint[:, 1] * 3.2 / math.tau
+            )
         if brick_footprint is not None:
             span = np.maximum(*brick_footprint) * (mat.variation or 18)
             grain *= np.clip(1.25 - span, 0, 1)
-        brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
+        brightness *= 1 + 0.10 * grain + 0.035 * ripple
     # Directional daylight and a soft shadow from the sunward row on the pavement.
     direction = SUN if sun is None else sun
     incidence = sign * direction[axis] if normal is None else np.dot(normal, direction)
@@ -2591,6 +2631,7 @@ def render(
     glazing=False,
     road_repairs=False,
     damp_asphalt=False,
+    asphalt_filtering=False,
     roof_shadows=False,
     soft_roof_shadows=False,
     varied_stoops=False,
@@ -2841,6 +2882,21 @@ def render(
                             **shading,
                             "trim_shadowed": block.market_awning.shadow(points, sun),
                         }
+                    road_surface = (
+                        mat.name == "Weathered asphalt" and axis == 2 and sign == 1
+                    )
+                    if road_surface and (
+                        asphalt_filtering
+                        or damp is not None
+                        or litter is not None
+                        or crosswalks is not None
+                        or drains is not None
+                    ):
+                        ground_footprint = camera.pixel_footprint(
+                            rays[visible], t[visible], axis
+                        )[:, :2]
+                        if asphalt_filtering:
+                            shading = {**shading, "asphalt_footprint": ground_footprint}
                     shaded = shade(mat, points, axis, sign, half, **shading)
                     if signs is not None:
                         shaded = signs.color(shaded, points, mat, low, high, axis, sign)
@@ -2875,16 +2931,7 @@ def render(
                         and sign == 1
                     ):
                         shaded = sidewalk.color(shaded, points)
-                    if mat.name == "Weathered asphalt" and axis == 2 and sign == 1:
-                        if (
-                            damp is not None
-                            or litter is not None
-                            or crosswalks is not None
-                            or drains is not None
-                        ):
-                            ground_footprint = camera.pixel_footprint(
-                                rays[visible], t[visible], axis
-                            )[:, :2]
+                    if road_surface:
                         if damp is not None:
                             shaded = damp.color(
                                 shaded, points, rays[visible], ground_footprint
@@ -2955,6 +3002,11 @@ if __name__ == "__main__":
         "--damp-asphalt",
         action="store_true",
         help="Darken irregular asphalt patches and give them a grazing sheen",
+    )
+    parser.add_argument(
+        "--asphalt-filtering",
+        action="store_true",
+        help="Filter fine asphalt grain over the projected pixel footprint",
     )
     parser.add_argument(
         "--roof-shadows",
@@ -3229,6 +3281,7 @@ if __name__ == "__main__":
         glazing=args.glazing,
         road_repairs=args.road_repairs,
         damp_asphalt=args.damp_asphalt,
+        asphalt_filtering=args.asphalt_filtering,
         roof_shadows=args.roof_shadows,
         soft_roof_shadows=args.soft_roof_shadows,
         varied_stoops=args.varied_stoops,
