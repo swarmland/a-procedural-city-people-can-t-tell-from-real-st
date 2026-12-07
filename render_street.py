@@ -671,12 +671,15 @@ class Camera:
         y0, y1 = max(0, math.floor(min(py))), min(self.height, math.ceil(max(py)))
         return np.s_[y0:y1, x0:x1] if x1 > x0 and y1 > y0 else None
 
-    def brick_footprint(self, rays, distance, axis):
+    def pixel_footprint(self, rays, distance, axis):
         # Differentiate the ray/plane intersection along each screen axis.
         slope = rays / rays[:, axis, None]
         dx = self.right - slope * self.right[axis]
         dy = self.up - slope * self.up[axis]
-        span = (np.abs(dx) + np.abs(dy)) * (distance / self.focal)[:, None]
+        return (np.abs(dx) + np.abs(dy)) * (distance / self.focal)[:, None]
+
+    def brick_footprint(self, rays, distance, axis):
+        span = self.pixel_footprint(rays, distance, axis)
         return tuple(
             np.clip(span[:, coordinate], 1e-8, 1000) for coordinate in (1 - axis, 2)
         )
@@ -1104,6 +1107,68 @@ class RoadRepairs:
         return np.uint8(np.clip(shaded * brightness[:, None], 0, 255))
 
 
+class CrosswalkPaint:
+    """Faded pedestrian stripes on the four approaches to the far crossing."""
+
+    def __init__(self, seed, half):
+        self.half = half
+        self.phase = random.Random(f"crosswalk-paint:{seed}").uniform(0, 2 * math.pi)
+
+    @staticmethod
+    def band(center, span, start, stop):
+        lower = np.maximum(center - span / 2, start)
+        upper = np.minimum(center + span / 2, stop)
+        return np.maximum(0, upper - lower) / span
+
+    @staticmethod
+    def stripes(center, span, start, stop, phase=0):
+        lower = np.maximum(center - span / 2, start)
+        upper = np.minimum(center + span / 2, stop)
+        inside = np.maximum(0, upper - lower)
+        stripe = periodic_coverage(
+            (lower + upper) / 2 - phase + 0.23,
+            np.maximum(inside, 1e-8),
+            0.83,
+            0.46 / 0.83,
+        )
+        return stripe * inside / span
+
+    def color(self, shaded, points, footprint=None):
+        x, y = points[:, :2].T
+        if footprint is None:
+            footprint = np.full((len(points), 2), 0.08)
+        span_x, span_y = np.maximum(footprint, 0.08).T
+        crossing = (y + span_y / 2 > CROSS_STREET_NEAR) & (
+            y - span_y / 2 < CROSS_STREET_FAR
+        )
+        if not crossing.any():
+            return shaded
+        x, y = x[crossing], y[crossing]
+        span_x, span_y = span_x[crossing], span_y[crossing]
+        longitudinal = (
+            self.band(y, span_y, CROSS_STREET_NEAR + 0.47, CROSS_STREET_NEAR + 2.43)
+            + self.band(y, span_y, CROSS_STREET_FAR - 2.43, CROSS_STREET_FAR - 0.47)
+        ) * self.stripes(x, span_x, -self.half + 0.18, self.half - 0.18)
+        middle = (CROSS_STREET_NEAR + CROSS_STREET_FAR) / 2
+        transverse = (
+            self.band(x, span_x, self.half + 0.47, self.half + 2.43)
+            + self.band(x, span_x, -self.half - 2.43, -self.half - 0.47)
+        ) * self.stripes(
+            y, span_y, CROSS_STREET_NEAR + 0.18, CROSS_STREET_FAR - 0.18, middle
+        )
+        wear = (
+            0.62
+            + 0.14 * np.sin(x * 22 + y * 17 + self.phase) * np.sin(x * 31 - y * 38)
+            + 0.12 * np.cos(x * 5 - y * 6 + self.phase)
+        )
+        opacity = wear * (longitudinal + transverse)
+        source = shaded[crossing]
+        pigment = np.minimum(255, source * 1.42 + (92, 89, 82))
+        painted = shaded.copy()
+        painted[crossing] = np.uint8(source + opacity[:, None] * (pigment - source))
+        return painted
+
+
 class RoofShadows:
     """Trace sun rays from visible pavement into buildings and utility poles."""
 
@@ -1450,6 +1515,7 @@ def render(
     window_shades=False,
     open_cross_street=False,
     garden_shrubs=False,
+    marked_crosswalks=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1467,7 +1533,7 @@ def render(
         door_details=door_details,
         varied_rooflines=varied_rooflines,
         stoop_railings=stoop_railings,
-        open_cross_street=open_cross_street,
+        open_cross_street=open_cross_street or marked_crosswalks,
         garden_shrubs=garden_shrubs,
     )
     camera = Camera(
@@ -1491,6 +1557,7 @@ def render(
         else None
     )
     repairs = RoadRepairs(seed, half) if road_repairs else None
+    crosswalks = CrosswalkPaint(seed, half) if marked_crosswalks else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     sidewalk = SidewalkSlabs(seed, half) if sidewalk_slabs else None
     clouds = DirectionalClouds(seed) if directional_clouds else None
@@ -1585,6 +1652,16 @@ def render(
                         and sign == 1
                     ):
                         shaded = repairs.color(shaded, points)
+                    if (
+                        crosswalks is not None
+                        and mat.name == "Weathered asphalt"
+                        and axis == 2
+                        and sign == 1
+                    ):
+                        ground_footprint = camera.pixel_footprint(
+                            rays[visible], t[visible], axis
+                        )[:, :2]
+                        shaded = crosswalks.color(shaded, points, ground_footprint)
                     if (
                         cars is not None
                         and mat.name == "Weathered asphalt"
@@ -1757,6 +1834,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Grow low shrubs inside front garden beds",
     )
+    parser.add_argument(
+        "--marked-crosswalks",
+        action="store_true",
+        help="Paint faded pedestrian stripes at the open far crossing",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1796,6 +1878,7 @@ if __name__ == "__main__":
         window_shades=args.window_shades,
         open_cross_street=args.open_cross_street,
         garden_shrubs=args.garden_shrubs,
+        marked_crosswalks=args.marked_crosswalks,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,

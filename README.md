@@ -246,3 +246,12 @@ Pass `--garden-shrubs` to populate selected front garden beds with rounded shrub
 python render_street.py --seed 480 --heading 68 --sun-azimuth 248 --sun-altitude 43 --detailed-street --garden-shrubs --output garden-shrubs.png
 python render_street.py --seed 484 --narrow --heading 62 --sun-azimuth 248 --sun-altitude 43 --detailed-street --garden-shrubs --output narrow-shrubs.png
 ```
+
+## Mark the far crosswalks
+
+Pass `--marked-crosswalks` to open the far crossing and paint weathered pedestrian stripes on all four approaches. The [matched crops](examples/marked-crosswalks.jpg) show the same crossing with the paint on the right.
+
+```sh
+python render_street.py --seed 458 --heading 2 --camera-height 2.2 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 47 --glazing --road-repairs --roof-shadows --varied-rooflines --marked-crosswalks --output marked-crossing.png
+python render_street.py --seed 468 --narrow --heading 2 --camera-height 2.2 --camera-pitch 0 --horizontal-fov 40 --sun-azimuth 220 --sun-altitude 47 --glazing --road-repairs --roof-shadows --varied-rooflines --marked-crosswalks --output marked-narrow-crossing.png
+```
