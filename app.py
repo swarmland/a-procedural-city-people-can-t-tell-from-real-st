@@ -5,14 +5,41 @@ import hashlib
 import secrets
 import sqlite3
 import struct
+import zlib
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from flask import Flask, abort, g, jsonify, render_template, request, send_file
 
-CLASSES = ("photo", "generated")
+from study_results import CLASSES, summarize
+
 TRIALS = 10
+
+
+def validate_stimulus(path):
+    data = path.read_bytes()
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        raise ValueError(f"Expected PNG signature: {path}")
+    offset = 8
+    for expected in (b"IHDR", b"IDAT", b"IEND"):
+        if len(data) - offset < 12:
+            raise ValueError(f"Truncated {expected.decode()} chunk: {path}")
+        size, kind = struct.unpack_from(">I4s", data, offset)
+        end = offset + 8 + size
+        if kind != expected or end + 4 > len(data):
+            raise ValueError(f"Expected exactly IHDR, IDAT and IEND chunks: {path}")
+        payload = data[offset + 8 : end]
+        checksum = struct.unpack_from(">I", data, end)[0]
+        if checksum != zlib.crc32(data[offset + 4 : end]):
+            raise ValueError(f"Invalid {kind.decode()} checksum: {path}")
+        if kind == b"IHDR" and payload != struct.pack(
+            ">IIBBBBB", 960, 540, 8, 2, 0, 0, 0
+        ):
+            raise ValueError(f"Expected normalized 960 × 540 RGB PNG: {path}")
+        if kind == b"IEND" and (size or end + 4 != len(data)):
+            raise ValueError(f"Unexpected bytes at end of PNG: {path}")
+        offset = end + 4
 
 
 def load_corpus(directory):
@@ -22,14 +49,7 @@ def load_corpus(directory):
         if len(files) < TRIALS // 2:
             raise ValueError(f"Need at least five PNGs in {directory / label}")
         for path in files:
-            with path.open("rb") as image:
-                header = image.read(29)
-            if (
-                header[:8] != b"\x89PNG\r\n\x1a\n"
-                or header[12:16] != b"IHDR"
-                or struct.unpack(">IIBBBBB", header[16:]) != (960, 540, 8, 2, 0, 0, 0)
-            ):
-                raise ValueError(f"Expected normalized 960 × 540 RGB PNG: {path}")
+            validate_stimulus(path)
             corpus[f"{label}/{path.name}"] = path
     if len({p.stat().st_size for p in corpus.values()}) != 1:
         raise ValueError("Normalize all trial PNGs to the same byte length first")
@@ -225,24 +245,7 @@ def create_app(directory, database, *, secure_cookie=False):
 
     @app.get("/results")
     def results():
-        counts = (
-            connection()
-            .execute(
-                """
-            SELECT COUNT(DISTINCT s.id), COUNT(*), COALESCE(SUM(t.answer=substr(t.asset,1,instr(t.asset,'/')-1)),0)
-            FROM sessions s JOIN trials t ON s.id=t.session WHERE s.completed=1 AND s.version=?
-        """,
-                (version,),
-            )
-            .fetchone()
-        )
-        return jsonify(
-            version=version,
-            sessions=counts[0],
-            trials=counts[1],
-            correct=counts[2],
-            accuracy=counts[2] / counts[1] if counts[1] else None,
-        )
+        return jsonify(summarize(connection(), version))
 
     return app
 
