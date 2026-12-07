@@ -66,3 +66,12 @@ Pass `--street-utilities` to render a seeded row of timber poles and sagging ove
 python render_street.py --seed 103 --heading 32 --glazing --road-repairs --roof-shadows --varied-stoops --street-utilities --output utilities.png
 python render_street.py --seed 131 --narrow --heading 32 --glazing --road-repairs --roof-shadows --varied-stoops --street-utilities --output narrow-utilities.png
 ```
+
+## Weather exposed brick
+
+Pass `--masonry-weathering` to add seeded tonal patches to brick walls and darken portions near the sidewalk. The [matched comparison](examples/masonry-weathering.jpg) shows the treatment on the right.
+
+```sh
+python render_street.py --seed 149 --heading 63 --glazing --varied-stoops --masonry-weathering --output weathering.png
+python render_street.py --seed 153 --narrow --heading 77 --glazing --varied-stoops --masonry-weathering --output narrow-weathering.png
+```
