@@ -22,6 +22,26 @@ BRICK_WIDTH = 0.21
 MORTAR_BED = 0.006
 MORTAR_HEAD = 0.036
 SIDEWALK_SLABS = range(-10, 62)
+DETAILED_STREET_FLAGS = (
+    "glazing",
+    "road_repairs",
+    "roof_shadows",
+    "varied_stoops",
+    "street_utilities",
+    "masonry_weathering",
+    "recessed_windows",
+    "leaf_off_trees",
+    "front_gardens",
+    "varied_cars",
+    "facade_shadows",
+    "brick_filtering",
+    "sidewalk_slabs",
+    "door_details",
+    "varied_rooflines",
+    "directional_clouds",
+    "stoop_railings",
+    "window_shades",
+)
 
 
 def daylight_direction(azimuth, altitude):
@@ -1560,6 +1580,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Show partly lowered fabric shades behind selected panes",
     )
+    parser.add_argument(
+        "--detailed-street",
+        action="store_true",
+        help="Combine the current street detail options for a preview",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1568,6 +1593,9 @@ if __name__ == "__main__":
         Camera.check_framing(args.camera_height, args.camera_pitch, args.horizontal_fov)
     except ValueError as error:
         parser.error(str(error))
+    if args.detailed_street:
+        for flag in DETAILED_STREET_FLAGS:
+            setattr(args, flag, True)
     render(
         args.seed,
         args.narrow,
