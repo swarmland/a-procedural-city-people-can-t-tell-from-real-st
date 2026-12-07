@@ -148,3 +148,12 @@ Pass `--sidewalk-slabs` for varied concrete, shallow-looking joints and subtle c
 python render_street.py --seed 303 --heading 57 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --output sidewalk.png
 python render_street.py --seed 313 --narrow --heading 43 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --output narrow-sidewalk.png
 ```
+
+## Rowhouse door details
+
+Pass `--door-details` for inset panel profiles, a varied latch side and two hardware finishes. The fitted details sit below the glass on the existing door leaf. The [matched crops](examples/door-details.jpg) show the new details on the right.
+
+```sh
+python render_street.py --seed 331 --heading 79 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --output doors.png
+python render_street.py --seed 347 --narrow --heading 63 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --parked-cars --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --output narrow-doors.png
+```
