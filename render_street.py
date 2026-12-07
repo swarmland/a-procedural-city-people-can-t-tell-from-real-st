@@ -1969,6 +1969,102 @@ def segment_hit(camera, depth, start, end, radius):
     return rect, visible, t, gap
 
 
+class ParkedBicycles:
+    """Two curbside bicycles built from shaded tubes and tire rings."""
+
+    deck = 0.14
+    tire = 0.016
+    wheel_radius = 0.312
+
+    def __init__(self, seed, half, block):
+        rng = random.Random(f"parked-bicycles:{seed}")
+        self.sites = []
+        self.bikes = []
+        lows = np.array([low for low, _, _ in block.boxes])
+        highs = np.array([high for _, high, _ in block.boxes])
+        for side, station in ((-1, 24), (1, 42)):
+            x = side * (half + 0.62)
+            candidates = []
+            for y in range(station - 8, station + 9, 2):
+                low = (x - 0.27, y - 0.95, self.deck)
+                high = (x + 0.27, y + 0.95, 1.12)
+                overlap = np.minimum(highs, high) - np.maximum(lows, low)
+                if not (overlap > 1e-9).all(axis=1).any():
+                    candidates.append(y)
+            if candidates:
+                y = rng.choice(candidates)
+                paint = rng.choice(((114, 61, 50), (57, 89, 111), (69, 101, 71)))
+                self.sites.append((x, y))
+                self.bikes.append(self.model(x, y, side, paint))
+
+    def model(self, x, y, side, paint):
+        origin = np.array((x, y, self.deck))
+        parts = []
+        rubber = (44, 43, 41)
+        steel = (105, 112, 110)
+        rack = (73, 73, 69)
+        leather = (57, 53, 48)
+
+        def tube(a, b, radius, rgb):
+            parts.append((origin + a, origin + b, radius, np.asarray(rgb)))
+
+        axle = self.wheel_radius + self.tire
+        angles = np.arange(25) * math.tau / 24
+        wheel_y, wheel_z = np.cos(angles), np.sin(angles)
+        for length in (-0.57, 0.57):
+            hub = (0, length, axle)
+            for radius, thickness, color in (
+                (self.wheel_radius, self.tire, rubber),
+                (self.wheel_radius - 0.021, 0.007, steel),
+            ):
+                ring = np.column_stack(
+                    (
+                        np.zeros(len(angles)),
+                        length + radius * wheel_y,
+                        axle + radius * wheel_z,
+                    )
+                )
+                for a, b in pairwise(ring):
+                    tube(a, b, thickness, color)
+            for spoke in ring[:-1:4]:
+                tube(hub, spoke, 0.0034, steel)
+        rear, front = (0, -0.57, axle), (0, 0.57, axle)
+        crank, seat, head = (0, -0.05, 0.36), (0, -0.28, 0.67), (0, 0.34, 0.67)
+        for a, b in (
+            (rear, crank),
+            (rear, seat),
+            (seat, crank),
+            (seat, head),
+            (head, crank),
+            (head, front),
+        ):
+            tube(a, b, 0.018, paint)
+        tube(seat, (0, -0.31, 0.78), 0.012, steel)
+        tube((0, -0.43, 0.78), (0, -0.22, 0.78), 0.024, leather)
+        tube(head, (0, 0.38, 0.80), 0.013, steel)
+        tube((-0.23, 0.38, 0.80), (0.23, 0.38, 0.80), 0.012, steel)
+        tube((-0.085, crank[1], crank[2]), (0.085, crank[1], crank[2]), 0.012, rubber)
+        rack_x, rack_radius = side * 0.060, 0.023
+        for end in (-0.24, 0.28):
+            tube((rack_x, end, rack_radius), (rack_x, end, 0.67), rack_radius, rack)
+        tube((rack_x, -0.24, 0.67), (rack_x, 0.28, 0.67), rack_radius, rack)
+        tube((0, -0.10, 0.67), (rack_x, -0.10, 0.67), 0.015, leather)
+        return parts
+
+    def draw(self, camera, frame, depth, sun):
+        for parts in self.bikes:
+            for start, end, radius, rgb in parts:
+                hit = segment_hit(camera, depth, start, end, radius)
+                if hit is None:
+                    continue
+                rect, visible, t, gap = hit
+                normal = -gap[visible]
+                normal /= np.maximum(np.linalg.norm(normal, axis=1), 1e-8)[:, None]
+                light = 0.70 + 0.30 * np.maximum(0, normal @ sun)[:, None]
+                frame[rect][visible] = rgb * light
+                depth[rect][visible] = t[visible]
+
+
 class StreetUtilities:
     """One timber pole line with two sagging cables, in world coordinates."""
 
@@ -2286,6 +2382,7 @@ def render(
     clustered_foliage=False,
     front_gardens=False,
     parked_cars=False,
+    parked_bicycles=False,
     varied_cars=False,
     bumper_details=False,
     car_glazing=False,
@@ -2374,6 +2471,7 @@ def render(
             first_block=first_block_trees,
             second_block=second_block_trees,
         )
+    bicycles = ParkedBicycles(seed, half, block) if parked_bicycles else None
     cars = None
     if parked_cars or varied_cars or bumper_details or car_glazing:
         # The baseline corpus build only needs this module's default renderer.
@@ -2554,6 +2652,8 @@ def render(
             return sky_color(directions[:, 2])
 
         cars.draw(camera, frame, depth, reflected_sky if car_glazing else None)
+    if bicycles is not None:
+        bicycles.draw(camera, frame, depth, sun)
     if utilities is not None:
         utilities.draw(camera, frame, depth, sun)
     if trees is not None:
@@ -2719,6 +2819,11 @@ if __name__ == "__main__":
         help="Park cars with compact and upright rooflines along the curb",
     )
     parser.add_argument(
+        "--parked-bicycles",
+        action="store_true",
+        help="Park two bicycles at small curbside racks",
+    )
+    parser.add_argument(
         "--bumper-details",
         action="store_true",
         help="Show front grilles and rear plates on parked cars",
@@ -2856,6 +2961,7 @@ if __name__ == "__main__":
         clustered_foliage=args.clustered_foliage,
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
+        parked_bicycles=args.parked_bicycles,
         varied_cars=args.varied_cars,
         bumper_details=args.bumper_details,
         car_glazing=args.car_glazing,

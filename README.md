@@ -443,3 +443,12 @@ Pass `--corner-storefront` to open the far intersection and give one corner buil
 python render_street.py --seed 812 --heading 32 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --corner-storefront --output corner-market.png
 python render_street.py --seed 813 --narrow --camera-sidewalk right --heading 27 --camera-along 116 --camera-height 1.65 --camera-pitch -2 --horizontal-fov 46 --sun-azimuth 215 --sun-altitude 43 --detailed-street --marked-crosswalks --curb-ramps --curb-drains --street-signs --second-block-trees --corner-storefront --output narrow-corner-market.png
 ```
+
+## Park bicycles by the curb
+
+Pass `--parked-bicycles` to add two parked bikes with small racks on the curb side of the sidewalk. The [matched views](examples/parked-bicycles.jpg) show the racks, tires, and clear paths around them.
+
+```bash
+python render_street.py --seed 829 --camera-along 38 --heading 79 --camera-height 1.5 --camera-pitch -6 --horizontal-fov 47 --sun-azimuth 255 --sun-altitude 43 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --output parked-bicycles.png
+python render_street.py --seed 839 --narrow --camera-sidewalk right --camera-along 20 --heading 75 --camera-height 1.5 --camera-pitch -8 --horizontal-fov 47 --sun-azimuth 75 --sun-altitude 42 --detailed-street --street-lamps --leaf-on-trees --garden-fences --parked-bicycles --output narrow-parked-bicycles.png
+```
