@@ -470,3 +470,12 @@ Pass `--ground-contact` to soften the pavement tone close to masonry, stoop base
 python render_street.py --seed 751 --camera-sidewalk right --camera-along 9.8 --heading -31 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 66 --sun-azimuth 255 --sun-altitude 43 --front-gardens --garden-shrubs --garden-fences --stoop-railings --sidewalk-slabs --glazing --roof-shadows --ground-contact --output ground-contact.png
 python render_street.py --seed 757 --narrow --varied-stoops --camera-along 11.9 --heading -12 --camera-height 1.49 --camera-pitch -13 --horizontal-fov 64 --sun-azimuth 65 --sun-altitude 42 --front-gardens --garden-shrubs --garden-fences --stoop-railings --sidewalk-slabs --glazing --roof-shadows --ground-contact --output narrow-ground-contact.png
 ```
+
+## Filter fine asphalt at a distance
+
+Pass `--asphalt-filtering` to average the fine road grain over each ground pixel footprint. The [matched road crops](examples/asphalt-filtering.jpg) show the filtered pavement on the right.
+
+```bash
+python render_street.py --seed 631 --heading 31 --camera-along 1 --camera-height 1.72 --camera-pitch -12 --horizontal-fov 68 --sun-azimuth 227 --sun-altitude 45 --detailed-street --damp-asphalt --asphalt-filtering --output asphalt-filtering.png
+python render_street.py --seed 641 --narrow --camera-sidewalk right --heading 28 --camera-along 1 --camera-height 1.72 --camera-pitch -12 --horizontal-fov 66 --sun-azimuth 67 --sun-altitude 40 --detailed-street --damp-asphalt --asphalt-filtering --output narrow-asphalt-filtering.png
+```
