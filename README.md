@@ -353,3 +353,12 @@ Pass `--street-lamps` to add the utility line with unlit fixtures on alternating
 python render_street.py --seed 607 --heading 34 --camera-along 4 --camera-height 1.67 --camera-pitch 7 --horizontal-fov 63 --sun-azimuth 230 --sun-altitude 48 --detailed-street --leaf-on-trees --street-lamps --output street-lamps.png
 python render_street.py --seed 617 --narrow --heading 26 --camera-along -4 --camera-sidewalk right --camera-height 1.67 --camera-pitch 7 --horizontal-fov 63 --sun-azimuth 80 --sun-altitude 47 --detailed-street --leaf-on-trees --street-lamps --output narrow-street-lamps.png
 ```
+
+## Break spring crowns into smaller clusters
+
+Pass `--clustered-foliage` for smaller overlapping clumps on the spring trees. The same clumps shape the pavement shadows. The [matched canopy crops](examples/clustered-foliage.jpg) show the clustered version on the right.
+
+```bash
+python render_street.py --seed 177 --heading 36 --camera-along 2 --camera-height 1.7 --camera-pitch 9 --horizontal-fov 60 --sun-azimuth 237 --sun-altitude 46 --detailed-street --leaf-on-trees --street-lamps --soft-roof-shadows --clustered-foliage --output clustered-foliage.png
+python render_street.py --seed 179 --narrow --heading 28 --camera-along 2 --camera-height 1.7 --camera-pitch 9 --horizontal-fov 60 --sun-azimuth 246 --sun-altitude 42 --detailed-street --leaf-on-trees --street-lamps --soft-roof-shadows --clustered-foliage --output narrow-clustered-foliage.png
+```
