@@ -440,7 +440,8 @@ class RoofShadows:
 
     sun_x, sun_y, sun_z = 0.68, -0.36, 0.64
 
-    def __init__(self, block):
+    def __init__(self, block, trees=None):
+        self.trees = trees
         self.masses = [
             (low, high)
             for low, high, mat in (block.shadow_envelopes or block.boxes)
@@ -477,7 +478,49 @@ class RoofShadows:
                 max_distance[nearby],
             )
             shadowed[nearby] = enter <= leave
+        if self.trees is not None:
+            shadowed |= self.trees.shadow_mask(points)
         return shadowed
+
+
+def curbside_sites(block, side, stations, clearance):
+    stair_ranges = [
+        (low[1] - clearance, high[1] + clearance)
+        for low, high, mat in block.frontages[side]
+        if mat.name == "Limestone" and high[0] - low[0] > 0.25
+    ]
+    for station in stations:
+        yield [
+            y
+            for y in range(station - 6, station + 7, 2)
+            if not any(low < y < high for low, high in stair_ranges)
+        ]
+
+
+def segment_hit(camera, depth, start, end, radius):
+    rect = camera.bounds(
+        np.minimum(start, end) - radius, np.maximum(start, end) + radius
+    )
+    if rect is None:
+        return None
+    rays = camera.rays[rect]
+    segment = end - start
+    start_from_eye = start - camera.eye
+    ray_length_sq = np.sum(rays * rays, axis=-1)
+    ray_along = rays @ segment
+    ray_start = rays @ start_from_eye
+    denom = ray_length_sq * (segment @ segment) - ray_along**2
+    # Endpoints close the joints between successive segments.
+    along = np.divide(
+        ray_along * ray_start - ray_length_sq * (segment @ start_from_eye),
+        denom,
+        out=np.full_like(denom, 0.5),
+        where=denom > 1e-12,
+    ).clip(0, 1)
+    t = (ray_start + along * ray_along) / ray_length_sq
+    gap = start_from_eye + along[..., None] * segment - t[..., None] * rays
+    visible = (t > 0.01) & (t < depth[rect]) & (np.sum(gap * gap, axis=-1) <= radius**2)
+    return rect, visible, t, gap
 
 
 class StreetUtilities:
@@ -489,21 +532,12 @@ class StreetUtilities:
     def __init__(self, seed, half, block):
         rng = random.Random(f"street-utilities:{seed}")
         side = rng.choice((-1, 1))
+        self.side = side
         pole_x = side * (half + 0.28)
         timber = Material("Utility timber", (0.16, 0.107, 0.063), 15)
         arms = Material("Weathered crossarm", (0.10, 0.075, 0.054), 13)
-        stair_ranges = [
-            (low[1] - 0.18, high[1] + 0.18)
-            for low, high, mat in block.frontages[side]
-            if mat.name == "Limestone" and high[0] - low[0] > 0.25
-        ]
         self.poles = []
-        for station in (-8, 14, 34, 56, 80, 104):
-            candidates = [
-                y
-                for y in range(station - 6, station + 7, 2)
-                if not any(low < y < high for low, high in stair_ranges)
-            ]
+        for candidates in curbside_sites(block, side, (-8, 14, 34, 56, 80, 104), 0.18):
             if not candidates:
                 continue
             y = rng.choice(candidates)
@@ -526,39 +560,130 @@ class StreetUtilities:
                 self.cables.append(center + np.array((offset, 0, 0)))
 
     def draw(self, camera, frame, depth):
-        radius = self.cable_radius
         for cable in self.cables:
             for start, end in pairwise(cable):
-                rect = camera.bounds(
-                    np.minimum(start, end) - radius, np.maximum(start, end) + radius
+                hit = segment_hit(camera, depth, start, end, self.cable_radius)
+                if hit is not None:
+                    rect, visible, t, _ = hit
+                    frame[rect][visible] = (54, 49, 44)
+                    depth[rect][visible] = t[visible]
+
+
+class StreetTrees:
+    """Sparse deciduous street trees with connected, tapering branch segments."""
+
+    pit_width = 0.72
+    pit_length = 0.92
+    soil_top = 0.141
+    sun = np.array((RoofShadows.sun_x, RoofShadows.sun_y, RoofShadows.sun_z))
+
+    def __init__(self, seed, half, block, utilities):
+        rng = random.Random(f"street-trees:{seed}")
+        self.side = -utilities.side if utilities is not None else rng.choice((-1, 1))
+        self.branch_limit = half + 2.12
+        soil = Material("Tree pit soil", (0.12, 0.083, 0.055), 19)
+        self.branches = []
+        for candidates in curbside_sites(
+            block, self.side, (16, 42, 74, 104), self.pit_length / 2 + 0.08
+        ):
+            if not candidates:
+                continue
+            root = np.array(
+                (self.side * (half + 0.54), rng.choice(candidates), self.soil_top)
+            )
+            block.box(
+                soil,
+                *root[:2],
+                0.10,
+                self.pit_width,
+                self.pit_length,
+                self.soil_top - 0.10,
+            )
+            self.grow(root, rng)
+        self.projected = [
+            (
+                a[:2] - a[2] * self.sun[:2] / self.sun[2],
+                b[:2] - b[2] * self.sun[:2] / self.sun[2],
+                r * 1.22,
+            )
+            for a, b, r in self.branches
+        ]
+
+    def grow(self, root, rng):
+        def branch(start, angle, reach, rise, radius):
+            end = start + (math.cos(angle) * reach, math.sin(angle) * reach, rise)
+            end[0] = np.clip(end[0], -self.branch_limit, self.branch_limit)
+            self.branches.append((start, end, radius))
+            return end
+
+        trunk = [root]
+        for rise, radius in (
+            (2.25, 0.13),
+            (1.05, 0.092),
+            (0.83, 0.063),
+            (0.76, 0.036),
+            (0.62, 0.018),
+        ):
+            trunk.append(
+                branch(
+                    trunk[-1],
+                    rng.uniform(0, math.tau),
+                    rng.uniform(0.04, 0.24),
+                    rise,
+                    radius,
                 )
-                if rect is None:
-                    continue
-                rays = camera.rays[rect]
-                segment = end - start
-                start_from_eye = start - camera.eye
-                ray_length_sq = np.sum(rays * rays, axis=-1)
-                ray_along = rays @ segment
-                ray_start = rays @ start_from_eye
-                segment_length_sq = segment @ segment
-                denom = ray_length_sq * segment_length_sq - ray_along**2
-                # Closest point on the finite segment to each ray; endpoints close joints.
-                along = np.divide(
-                    ray_along * ray_start - ray_length_sq * (segment @ start_from_eye),
-                    denom,
-                    out=np.full_like(denom, 0.5),
-                    where=denom > 1e-12,
-                ).clip(0, 1)
-                t = (ray_start + along * ray_along) / ray_length_sq
-                gap = start_from_eye + along[..., None] * segment - t[..., None] * rays
-                surface_depth = depth[rect]
-                visible = (
-                    (t > 0.01)
-                    & (t < surface_depth)
-                    & (np.sum(gap * gap, axis=-1) <= radius**2)
+            )
+        azimuth = rng.uniform(0, math.tau)
+        for i, (base, top) in enumerate(pairwise(trunk[1:])):
+            for arm in range(2):
+                start = base + rng.uniform(0.14, 0.82) * (top - base)
+                angle = azimuth + (i * 2 + arm) * 2.4 + rng.uniform(-0.25, 0.25)
+                spread = rng.uniform(0.63, 1.06) * (1 - 0.13 * i)
+                fork = branch(
+                    start, angle, spread, rng.uniform(0.40, 0.67), 0.049 - i * 0.008
                 )
-                frame[rect][visible] = (54, 49, 44)
-                surface_depth[visible] = t[visible]
+                bend = rng.uniform(0.25, 0.65)
+                tip = branch(
+                    fork,
+                    angle + bend,
+                    spread * 0.95,
+                    rng.uniform(0.32, 0.72),
+                    0.022 - i * 0.003,
+                )
+                twig = branch(
+                    fork, angle - 0.75, spread * 0.64, rng.uniform(0.35, 0.62), 0.012
+                )
+                branch(twig, angle - 1.1, spread * 0.57, 0.32, 0.007)
+                branch(tip, angle + bend + 0.49, spread * 0.57, 0.36, 0.008)
+
+    def draw(self, camera, frame, depth):
+        for start, end, radius in self.branches:
+            hit = segment_hit(camera, depth, start, end, radius)
+            if hit is None:
+                continue
+            rect, visible, t, gap = hit
+            light = 0.95 - 0.25 * (gap[visible] @ self.sun) / radius
+            frame[rect][visible] = np.uint8(light[:, None] * (82, 73, 62))
+            depth[rect][visible] = t[visible]
+
+    def shadow_mask(self, points):
+        # Project the branches and the receiver into the same horizontal plane.
+        ground = points[:, :2] - points[:, 2, None] * self.sun[:2] / self.sun[2]
+        x, y = ground.T
+        shadow = np.zeros(len(points), dtype=bool)
+        for start, end, radius in self.projected:
+            lo, hi = np.minimum(start, end) - radius, np.maximum(start, end) + radius
+            next_points = (
+                ~shadow & (x >= lo[0]) & (x <= hi[0]) & (y >= lo[1]) & (y <= hi[1])
+            )
+            if not next_points.any():
+                continue
+            offset = ground[next_points] - start
+            axis = end - start
+            along = np.clip((offset @ axis) / max(axis @ axis, 1e-12), 0, 1)
+            near = offset - along[:, None] * axis
+            shadow[next_points] = np.sum(near * near, axis=1) <= radius**2
+        return shadow
 
 
 def render(
@@ -574,13 +699,15 @@ def render(
     street_utilities=False,
     masonry_weathering=False,
     recessed_windows=False,
+    leaf_off_trees=False,
 ):
     half, block = build(
         seed, narrow, varied_stoops=varied_stoops, recessed_windows=recessed_windows
     )
     utilities = StreetUtilities(seed, half, block) if street_utilities else None
+    trees = StreetTrees(seed, half, block, utilities) if leaf_off_trees else None
     camera = Camera(half, heading)
-    shadows = RoofShadows(block) if roof_shadows else None
+    shadows = RoofShadows(block, trees) if roof_shadows else None
     repairs = RoadRepairs(seed, half) if road_repairs else None
     weathering = MasonryWeathering(seed) if masonry_weathering else None
     reflections = FacadeReflections(block, half + 2.35) if glazing else None
@@ -637,6 +764,8 @@ def render(
                 depth[rect][visible] = t[visible]
     if utilities is not None:
         utilities.draw(camera, frame, depth)
+    if trees is not None:
+        trees.draw(camera, frame, depth)
     output.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray(frame).resize((960, 540), Image.Resampling.LANCZOS).save(
         output, format="PNG"
@@ -688,6 +817,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Set window sashes behind the brick facade plane",
     )
+    parser.add_argument(
+        "--leaf-off-trees",
+        action="store_true",
+        help="Add seeded leafless curbside trees",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -703,4 +837,5 @@ if __name__ == "__main__":
         street_utilities=args.street_utilities,
         masonry_weathering=args.masonry_weathering,
         recessed_windows=args.recessed_windows,
+        leaf_off_trees=args.leaf_off_trees,
     )

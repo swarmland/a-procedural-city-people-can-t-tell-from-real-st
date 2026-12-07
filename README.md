@@ -84,3 +84,12 @@ Pass `--recessed-windows` to set the sashes into the masonry. The [matched views
 python render_street.py --seed 163 --heading 65 --glazing --roof-shadows --varied-stoops --masonry-weathering --recessed-windows --output recessed.png
 python render_street.py --seed 167 --narrow --heading 48 --glazing --roof-shadows --varied-stoops --masonry-weathering --recessed-windows --output narrow-recessed.png
 ```
+
+## Render leaf-off street trees
+
+Pass `--leaf-off-trees` to add sparse deciduous trees in curbside planting pits. When utility poles are enabled, the trees use the opposite sidewalk. With `--roof-shadows`, their branches also cast shadows on the pavement. The [matched street views](examples/leaf-off-trees.jpg) show the treatment on the right.
+
+```sh
+python render_street.py --seed 174 --heading 35 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --output trees.png
+python render_street.py --seed 179 --narrow --heading 33 --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --output narrow-trees.png
+```
