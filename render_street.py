@@ -93,6 +93,58 @@ class FacadePlot:
     material: Material
 
 
+@dataclass(frozen=True)
+class CurbRamp:
+    left: float
+    right: float
+    sidewalk_y: float
+    road_y: float
+    material: Material
+
+    @property
+    def slope(self):
+        return 0.14 / (self.sidewalk_y - self.road_y)
+
+    def draw(self, camera, frame, depth, half, lighting, shadows, sidewalk):
+        near, far = sorted((self.sidewalk_y, self.road_y))
+        rect = camera.bounds((self.left, near, 0), (self.right, far, 0.14))
+        if rect is None:
+            return
+        rays = camera.rays[rect]
+        slope = self.slope
+        denominator = rays[..., 2] - slope * rays[..., 1]
+        t = np.divide(
+            slope * (camera.eye[1] - self.road_y) - camera.eye[2],
+            denominator,
+            out=np.zeros_like(denominator),
+            where=denominator < 0,
+        )
+        x = camera.eye[0] + t * rays[..., 0]
+        y = camera.eye[1] + t * rays[..., 1]
+        visible = (
+            (t > 0.01)
+            & (t < depth[rect])
+            & (x >= self.left)
+            & (x <= self.right)
+            & (y >= near)
+            & (y <= far)
+        )
+        if not visible.any():
+            return
+        points = np.column_stack(
+            (x[visible], y[visible], slope * (y[visible] - self.road_y))
+        )
+        length = math.hypot(1, slope)
+        shading = {**lighting, "normal": (0, -slope / length, 1 / length)}
+        if shadows is not None:
+            shading["shadowed"] = shadows.pavement_shade(points)
+        color = shade(self.material, points, 2, 1, half, **shading)
+        if sidewalk is not None:
+            color = sidewalk.color(color, points)
+        frame[rect][visible] = color
+        depth[rect][visible] = t[visible]
+
+
 class Block:
     def __init__(self):
         self.boxes = []
@@ -101,6 +153,7 @@ class Block:
         self.setback_plots = {}
         self.railings = None
         self.shrubs = None
+        self.curb_ramps = []
 
     def box(self, mat, x, y, z, dx, dy, dz, *, shadow_only=False):
         low = np.array((x - dx / 2, y - dy / 2, z))
@@ -348,7 +401,9 @@ def second_block_openings(block, origin, axis, sign, width, floors, door_bay, st
             detail(stone, along, z - 0.075, 0.142, 0.142, 1.04, 0.075)
 
 
-def build_cross_street(block, half, walk, concrete, stone, bricks, rng, recessed):
+def build_cross_street(
+    block, half, walk, concrete, stone, bricks, rng, recessed, curb_ramps
+):
     """Build corner frontages around an open crossing and a second block."""
     wall = half + walk
     frontage = CROSS_STREET_FAR + walk
@@ -364,11 +419,34 @@ def build_cross_street(block, half, walk, concrete, stone, bricks, rng, recessed
     for side in (-1, 1):
         walk_x = side * (half + walk / 2)
         curb_x = side * (half + 0.065)
-        for y, span in (
-            (near_walk_end + near_span / 2, near_span),
-            (CROSS_STREET_FAR + far_span / 2, far_span),
+        for y, span, road_y, direction in (
+            (near_walk_end + near_span / 2, near_span, CROSS_STREET_NEAR, -1),
+            (CROSS_STREET_FAR + far_span / 2, far_span, CROSS_STREET_FAR, 1),
         ):
-            block.box(concrete, walk_x, y, 0, walk, span, 0.14)
+            if curb_ramps:
+                ramp_run = 1.35
+                ramp_y = road_y + direction * ramp_run / 2
+                walk_end = road_y + direction * ramp_run
+                inner, outer = 0.84, walk - 0.18
+                block.box(
+                    concrete,
+                    walk_x,
+                    y + direction * ramp_run / 2,
+                    0,
+                    walk,
+                    span - ramp_run,
+                    0.14,
+                )
+                # Leave a level strip under the curb and corner signpost.
+                for first, last in ((0, inner), (outer, walk)):
+                    x = side * (half + (first + last) / 2)
+                    block.box(concrete, x, ramp_y, 0, last - first, ramp_run, 0.14)
+                left, right = sorted((side * (half + inner), side * (half + outer)))
+                block.curb_ramps.append(
+                    CurbRamp(left, right, walk_end, road_y, concrete)
+                )
+            else:
+                block.box(concrete, walk_x, y, 0, walk, span, 0.14)
             block.box(stone, curb_x, y, 0, 0.13, span, 0.155)
         block.box(
             concrete, side * (wall + 10), CROSS_STREET_FAR + walk / 2, 0, 20, walk, 0.14
@@ -448,7 +526,9 @@ def build(
     stoop_railings=False,
     open_cross_street=False,
     garden_shrubs=False,
+    curb_ramps=False,
 ):
+    open_cross_street = open_cross_street or curb_ramps
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     door_rng = random.Random(f"door-details:{seed}") if door_details else None
@@ -662,7 +742,15 @@ def build(
             block.setback_plots[side] = plots
     if open_cross_street:
         build_cross_street(
-            block, half, walk, concrete, stone, bricks, rng, recessed_windows
+            block,
+            half,
+            walk,
+            concrete,
+            stone,
+            bricks,
+            rng,
+            recessed_windows,
+            curb_ramps,
         )
         build_background_blocks(block, seed, half, walk, concrete, recessed_windows)
     else:
@@ -807,6 +895,7 @@ def shade(
     sun=None,
     trim_shadowed=None,
     brick_footprint=None,
+    normal=None,
 ):
     x, y, z = points.T
     color = np.array(mat.color)
@@ -845,7 +934,9 @@ def shade(
             grain *= np.clip(1.25 - span, 0, 1)
         brightness *= 1 + 0.10 * grain + 0.035 * np.sin(y * 3.2 + x * 4.8 + z * 0.8)
     # Directional daylight and a soft shadow from the sunward row on the pavement.
-    light = 0.76 + 0.53 * max(0, sign * (SUN if sun is None else sun)[axis])
+    direction = SUN if sun is None else sun
+    incidence = sign * direction[axis] if normal is None else np.dot(normal, direction)
+    light = 0.76 + 0.53 * max(0, incidence)
     if trim_shadowed is not None:
         light = np.where(trim_shadowed, 0.76, light)[:, None]
     if shadowed is not None:
@@ -1758,6 +1849,7 @@ def render(
     garden_shrubs=False,
     marked_crosswalks=False,
     street_signs=False,
+    curb_ramps=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1779,6 +1871,7 @@ def render(
         stoop_railings=stoop_railings,
         open_cross_street=open_cross_street or marked_crosswalks or street_signs,
         garden_shrubs=garden_shrubs,
+        curb_ramps=curb_ramps,
     )
     camera = Camera(
         half,
@@ -1933,6 +2026,8 @@ def render(
                         shaded = cars.shade_road(shaded, points)
                     frame[rect][visible] = shaded
                 depth[rect][visible] = t[visible]
+    for ramp in block.curb_ramps:
+        ramp.draw(camera, frame, depth, half, lighting, shadows, sidewalk)
     if block.railings is not None:
         block.railings.draw(camera, frame, depth, sun)
     if block.shrubs is not None:
@@ -2124,6 +2219,11 @@ if __name__ == "__main__":
         help="Add paired street names at the far crossing",
     )
     parser.add_argument(
+        "--curb-ramps",
+        action="store_true",
+        help="Slope four sidewalk ends down to the open far crossing",
+    )
+    parser.add_argument(
         "--soft-roof-shadows",
         action="store_true",
         help="Soften geometric shadow edges on the pavement",
@@ -2176,6 +2276,7 @@ if __name__ == "__main__":
         garden_shrubs=args.garden_shrubs,
         marked_crosswalks=args.marked_crosswalks,
         street_signs=args.street_signs,
+        curb_ramps=args.curb_ramps,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
