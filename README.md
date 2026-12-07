@@ -317,3 +317,12 @@ Pass `--curb-ramps` to open the far crossing and slope four sidewalk ends down t
 python render_street.py --seed 541 --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --output curb-ramps.png
 python render_street.py --seed 547 --narrow --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --output narrow-curb-ramps.png
 ```
+
+## Add storm drains at the far crossing
+
+Pass `--curb-drains` to add four rectangular grates in the asphalt beside the curbs. The slot pattern averages to a darker tone at a distance. The [matched crops](examples/curb-drains.jpg) show the grates on the right.
+
+```bash
+python render_street.py --seed 557 --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --curb-drains --output curb-drains.png
+python render_street.py --seed 563 --narrow --heading 20 --camera-along 116 --camera-height 1.65 --camera-pitch -6 --horizontal-fov 75 --sun-azimuth 220 --sun-altitude 47 --detailed-street --marked-crosswalks --street-signs --soft-roof-shadows --curb-ramps --curb-drains --output narrow-curb-drains.png
+```
