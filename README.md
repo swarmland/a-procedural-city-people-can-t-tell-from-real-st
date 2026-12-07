@@ -175,3 +175,12 @@ Pass `--varied-cars` to park a seeded mix of compact and upright cars. The cabin
 python render_street.py --seed 229 --heading 32 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --output varied-cars.png
 python render_street.py --seed 235 --narrow --heading 32 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --output narrow-varied-cars.png
 ```
+
+## Vary rowhouse rooflines
+
+Pass `--varied-rooflines` to give each rowhouse a slightly different cornice height and add occasional masonry chimneys. The stacks sit on the roof and cast shadows with it. The [matched views](examples/varied-rooflines.jpg) show the new rooflines on the right.
+
+```sh
+python render_street.py --seed 373 --heading 47 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 35 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --camera-height 1.65 --camera-pitch 9 --horizontal-fov 76 --varied-rooflines --output rooflines.png
+python render_street.py --seed 383 --narrow --heading 37 --road-repairs --glazing --roof-shadows --varied-stoops --street-utilities --masonry-weathering --recessed-windows --leaf-off-trees --front-gardens --sun-azimuth 248 --sun-altitude 52 --facade-shadows --brick-filtering --sidewalk-slabs --door-details --varied-cars --camera-height 1.65 --camera-pitch 9 --horizontal-fov 76 --varied-rooflines --output narrow-rooflines.png
+```

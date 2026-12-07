@@ -189,10 +189,12 @@ def build(
     front_gardens=False,
     sidewalk_slabs=False,
     door_details=False,
+    varied_rooflines=False,
 ):
     rng = random.Random(seed)
     entrance_rng = random.Random(f"stoops:{seed}")
     door_rng = random.Random(f"door-details:{seed}") if door_details else None
+    roof_rng = random.Random(f"varied-rooflines:{seed}") if varied_rooflines else None
     block = Block()
     road = Material("Weathered asphalt", (0.080, 0.078, 0.074), 40)
     concrete = Material("Sidewalk slabs", (0.42, 0.38, 0.32), 9)
@@ -200,6 +202,8 @@ def build(
     wood = Material("Painted wood", (0.76, 0.70, 0.58), 16)
     iron = Material("Iron", (0.036, 0.047, 0.046))
     pane = Material("Window glass", (0.12, 0.19, 0.21))
+    chimney_stack = Material("Chimney masonry", (0.34, 0.14, 0.084), brick=True)
+    chimney_cap = Material("Chimney cap", (0.33, 0.30, 0.26), 14)
     bricks = [
         Material(f"Brick {i}", c, brick=True)
         for i, c in enumerate(
@@ -259,6 +263,8 @@ def build(
             width = rng.uniform(4.25, 5.6)
             floors = rng.choice((2, 2, 2, 3))
             height = 0.5 + STOREY_HEIGHT * floors
+            if roof_rng is not None:
+                height += roof_rng.uniform(0.02, 0.34)
             mid = start + width / 2
             brick = rng.choice(bricks)
             if varied_stoops:
@@ -302,6 +308,27 @@ def build(
                     height,
                 )
                 masonry_front(detail, brick, start, width, height, floors, door_bay)
+
+            if roof_rng is not None and roof_rng.random() < 0.48:
+                stack_x = side * (wall + roof_rng.uniform(0.80, 1.55))
+                stack_y = start + roof_rng.choice((0.21, 0.78)) * width
+                stack_height = roof_rng.uniform(0.68, 1.15)
+                for mat, z, thick, span, tall in (
+                    (chimney_stack, height, 0.52, 0.62, stack_height),
+                    (chimney_cap, height + stack_height, 0.61, 0.70, 0.07),
+                ):
+                    block.box(mat, stack_x, stack_y, z, thick, span, tall)
+                    if recessed_windows:
+                        block.box(
+                            mat,
+                            stack_x,
+                            stack_y,
+                            z,
+                            thick,
+                            span,
+                            tall,
+                            shadow_only=True,
+                        )
 
             detail(stone, 0.035, mid, 0.14, 0.07, width, 0.42)
             for z, proj, tall in (
@@ -805,7 +832,7 @@ class RoofShadows:
         self.masses = [
             (low, high)
             for low, high, mat in (block.shadow_envelopes or block.boxes)
-            if mat.brick
+            if mat.brick or mat.name == "Chimney cap"
         ]
         self.masses.extend(
             (low, high)
@@ -1134,6 +1161,7 @@ def render(
     brick_filtering=False,
     sidewalk_slabs=False,
     door_details=False,
+    varied_rooflines=False,
     camera_height=1.79,
     camera_pitch=None,
     horizontal_fov=68,
@@ -1149,6 +1177,7 @@ def render(
         front_gardens=front_gardens,
         sidewalk_slabs=sidewalk_slabs,
         door_details=door_details,
+        varied_rooflines=varied_rooflines,
     )
     camera = Camera(
         half,
@@ -1379,6 +1408,11 @@ if __name__ == "__main__":
         action="store_true",
         help="Park cars with compact and upright rooflines along the curb",
     )
+    parser.add_argument(
+        "--varied-rooflines",
+        action="store_true",
+        help="Vary rowhouse cornice heights and add masonry chimneys",
+    )
     args = parser.parse_args()
     if args.heading is not None and not math.isfinite(args.heading):
         parser.error("--heading must be finite")
@@ -1409,6 +1443,7 @@ if __name__ == "__main__":
         brick_filtering=args.brick_filtering,
         sidewalk_slabs=args.sidewalk_slabs,
         door_details=args.door_details,
+        varied_rooflines=args.varied_rooflines,
         camera_height=args.camera_height,
         camera_pitch=args.camera_pitch,
         horizontal_fov=args.horizontal_fov,
