@@ -3249,6 +3249,7 @@ def render(
     front_gardens=False,
     parked_cars=False,
     parked_bicycles=False,
+    curb_hydrants=False,
     bicycle_shadows=False,
     varied_cars=False,
     bumper_details=False,
@@ -3382,11 +3383,18 @@ def render(
             wheel_hubs=wheel_hubs,
         )
     stops = StopSigns(half, block) if stop_signs else None
+    hydrants = None
+    extra_masses = cars.shadow_masses if cars else ()
+    if curb_hydrants:
+        from curb_hydrants import CurbHydrants
+
+        hydrants = CurbHydrants(seed, half, block, trees=trees, bicycles=bicycles)
+        extra_masses = (*extra_masses, *hydrants.shadow_masses)
     shadows = (
         RoofShadows(
             block,
             trees,
-            cars.shadow_masses if cars else (),
+            extra_masses,
             sun,
             soft=soft_roof_shadows,
             bicycles=bicycles if bicycle_shadows else None,
@@ -3655,6 +3663,8 @@ def render(
             return sky_color(directions[:, 2])
 
         cars.draw(camera, frame, depth, reflected_sky if car_glazing else None)
+    if hydrants is not None:
+        hydrants.draw(camera, frame, depth, sun)
     if bicycles is not None:
         bicycles.draw(camera, frame, depth, sun)
     if utilities is not None:
@@ -3891,6 +3901,11 @@ if __name__ == "__main__":
         help="Park two bicycles at small curbside racks",
     )
     parser.add_argument(
+        "--curb-hydrants",
+        action="store_true",
+        help="Set compact painted fire hydrants on clear sidewalk beside the curb",
+    )
+    parser.add_argument(
         "--bicycle-shadows",
         action="store_true",
         help="Cast pavement shadows from the parked bicycle frames and racks",
@@ -4066,6 +4081,7 @@ if __name__ == "__main__":
         front_gardens=args.front_gardens,
         parked_cars=args.parked_cars,
         parked_bicycles=args.parked_bicycles,
+        curb_hydrants=args.curb_hydrants,
         bicycle_shadows=args.bicycle_shadows,
         varied_cars=args.varied_cars,
         bumper_details=args.bumper_details,
